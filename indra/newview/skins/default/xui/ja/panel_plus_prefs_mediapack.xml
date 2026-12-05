@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel name="plus_mediapack_open_row">
+	<plus_ps_button_compat name="plus_mediapack_open" label="メディア部品（ブラウザ・音楽/動画）…" tool_tip="ブラウザと音楽・動画の部品が入っているかを表示し、取得・削除・ファイルからの導入ができます。部品は配布物に含まれておらず、同意した時にだけ github.com から取得します。" />
+</panel>

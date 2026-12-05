@@ -50,6 +50,11 @@ namespace plus::skyscreen
     // For the sky in hand (null: the "no post" values). Main thread.
     Screen current(const LLSettingsSky* sky);
 
+    // Under "no post" (plus::isNoPost) the most a channel of the sky's linear light may reach when a feature adds
+    // light to the sky: 1 on the screen through softenLightF.glsl's sky_hdr_scale and its classic 1.1; else 0
+    // (none: the tone mapping and skyF.glsl's clamp hold an HDR sky). For the rainbow and the lightning's flash.
+    F32 noPostCeiling(const LLSettingsSky& sky);
+
     // Sets the plus_sky_* uniforms of the bound shader and binds the exposure map to its
     // exposureMap. Returns the texture unit taken (-1: none), for unbind().
     S32 bind(LLGLSLShader& shader, const Screen& screen);

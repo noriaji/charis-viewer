@@ -502,7 +502,8 @@ void LLPresetsManager::loadPreset(const std::string& subdirectory, std::string n
     }
     // </plus>
     mIgnoreChangedSignal = true;
-    // <plus> rlv: a preset file never changes RLVa's settings (every RestrainedLove* and RLVa*; research/248 6.4)
+    // <plus> rlv: a preset file never changes RLVa's settings (every RestrainedLove* and RLVa*; research/248 6.4),
+    // nor a graphics preset the three weather settings that left the quality levels (research/432: UserSettingsKept)
     struct RlvGuard : public LLControlGroup::ApplyFunctor
     {
         LLSD saved;
@@ -517,11 +518,13 @@ void LLPresetsManager::loadPreset(const std::string& subdirectory, std::string n
                 control->set(saved[name]);
         }
     } rlv_guard;
+    plus::presets::UserSettingsKept user_kept(PRESETS_GRAPHIC == subdirectory); // research/432: the weather that left the quality levels stays the user's
     gSavedSettings.applyToAll(&rlv_guard);
     const U32 loaded_count = gSavedSettings.loadFromFile(full_path, false, true);
     const bool rlv_loaded = loaded_count > 0;
     rlv_guard.restoring = true;
     gSavedSettings.applyToAll(&rlv_guard);
+    user_kept.putBack();    // before the changed signals below (mIgnoreChangedSignal is still set)
     // </plus>
     // <plus> camera-preset-log: loaded_count is how many settings the file gave (a good file: 9, like the template)
     if (log_camera)

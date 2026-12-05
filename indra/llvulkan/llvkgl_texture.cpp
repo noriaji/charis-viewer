@@ -1344,10 +1344,20 @@ namespace
             return;
         }
         size_t layer_size = client_layer_size(format, type, width, height);
+        // <plus> research/402: as the compressed path below, a copy that could not be recorded is
+        // GL_OUT_OF_MEMORY (the caller can tell), and a level written is marked written
         for (GLsizei layer = 0; layer < depth; ++layer)
         {
-            upload_converted(*tex, level, z + layer, x, y, width, height, format, type, (const U8*)pixels + layer * layer_size);
+            if (!upload_converted(*tex, level, z + layer, x, y, width, height, format, type, (const U8*)pixels + layer * layer_size))
+            {
+                ++sTexDefined.upload_failed;
+                raise_gl_error(GL_OUT_OF_MEMORY);
+                return;
+            }
         }
+        tex->defined_levels |= 1u << level;
+        tex->written_levels |= 1u << level;
+        // </plus>
     }
 
     // research/288: glCompressedTexSubImage3D, blocks into layers of a 2D array

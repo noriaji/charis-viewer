@@ -87,6 +87,15 @@ void main()
         return test;
     }
 
+    // LLRHI_PROBE_EXTRA_NO_PRESENT=1 (research/427, a test, off by default): the window's swapchain is made
+    // but nothing is ever presented to it (the window shows nothing, then its last content): tells whether
+    // an overlay (NVIDIA Alt+Z) is confused by a second swapchain's presents or by its existence.
+    bool probeNoPresent()
+    {
+        static const bool no_present = LLRHI::envSet("LLRHI_PROBE_EXTRA_NO_PRESENT");
+        return no_present;
+    }
+
     struct CopyUniforms
     {
         S32 size[4];
@@ -617,6 +626,11 @@ void main()
             ++outcomes.no_swapchain;
             return false;
         }
+        if (probeNoPresent())
+        {
+            ++outcomes.no_pass;     // counted with the other frames not shown (LLRHI_DETACH_LOG)
+            return false;
+        }
         if (!ensureImages(*window, width, height))
         {
             ++outcomes.no_image;
@@ -714,6 +728,7 @@ void main()
         if (drawn)
         {
             ++outcomes.shown;
+            window->swapchain.pictureHanded();  // overlay-change-only: this picture is the window's now
             mirror.presentExtraWindow(&window->swapchain, slot_image.image, width, height, probe);
             if (timing())
             {
@@ -726,6 +741,14 @@ void main()
             ++outcomes.copy_failed;
         }
         return drawn;
+    }
+
+    // LLRHI::sWindowPictureLost.
+    bool windowPictureLost(void* handle)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+        const Window* window = findWindow(handle);
+        return !window || !window->swapchain.hasSurface() || window->swapchain.pictureLost();
     }
 
     // LLRHI::sForgetWindow.
@@ -754,6 +777,7 @@ void LLVKWindows::install()
 {
     LLRHI::sPresentWindow = &presentWindow;
     LLRHI::sForgetWindow = &forgetWindow;
+    LLRHI::sWindowPictureLost = &windowPictureLost;
     LLRHI::sDescribeDrawTarget = []()
     {
         std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());

@@ -283,6 +283,17 @@ void HttpOpRequest::visitNotifier(HttpRequest * request)
         curl_easy_getinfo(mCurlHandle, CURLINFO_SIZE_DOWNLOAD, &stats->mSizeDownload);
         curl_easy_getinfo(mCurlHandle, CURLINFO_TOTAL_TIME, &stats->mTotalTime);
         curl_easy_getinfo(mCurlHandle, CURLINFO_SPEED_DOWNLOAD, &stats->mSpeedDownload);
+        // <plus> login timeline (research/397): the new fields only (taken in completeRequest(); the
+        // handle is gone by now). mSpeedDownload stays 0 as before: transferRate() reads it.
+        stats->mHavePhases = mPlusStats.mHavePhases;
+        stats->mNameLookup = mPlusStats.mNameLookup;
+        stats->mConnect = mPlusStats.mConnect;
+        stats->mAppConnect = mPlusStats.mAppConnect;
+        stats->mStartTransfer = mPlusStats.mStartTransfer;
+        stats->mPhaseTotal = mPlusStats.mPhaseTotal;
+        stats->mBodyBytes = mPlusStats.mBodyBytes;
+        stats->mNumConnects = mPlusStats.mNumConnects;
+        // </plus>
 
         response->setTransferStats(stats);
 
@@ -497,6 +508,7 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
     mReplyFullLength = 0;
     mReplyHeaders.reset();
     mReplyConType.clear();
+    mPlusStats = HttpResponse::TransferStats(); // <plus> login timeline (research/397) </plus>
 
     // *FIXME:  better error handling later
     HttpStatus status;

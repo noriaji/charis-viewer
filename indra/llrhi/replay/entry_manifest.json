@@ -144,7 +144,7 @@
     "glVertexAttribIPointer",
     "glVertexAttribPointer"
   ],
-  "hash": "55022ead0871f0a650f469381bce3878bae0dd51d489f8c12ef3b2f272b5a32f",
+  "hash": "d49bdc95f3185920c7882c3f8d916a5c8a4aa52bb7ddb4ddbc3cefa819a916a6",
   "hooks": {
     "sActiveTexture": {
       "direction": "forward",
@@ -274,6 +274,11 @@
     "sDescribeDrawTarget": {
       "direction": "forward",
       "flag": null,
+      "header": "llrhi.h"
+    },
+    "sDiagDrawContext": {
+      "direction": "reverse",
+      "flag": "pointer_return",
       "header": "llrhi.h"
     },
     "sDirectDraw": {
@@ -471,6 +476,21 @@
       "flag": null,
       "header": "llrhi.h"
     },
+    "sOITAutoHybrid": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhi.h"
+    },
+    "sOITAutoReset": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhi.h"
+    },
+    "sOITAutoSnapshotEnd": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhi.h"
+    },
     "sOITBegin": {
       "direction": "forward",
       "flag": null,
@@ -661,6 +681,51 @@
       "flag": null,
       "header": "llrhiskinsss.h"
     },
+    "sSnowBake": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowBase": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowCover": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowDistance": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowFlood": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowMesh": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowRing": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowSeed": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
+    "sSnowView": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhisnow.h"
+    },
     "sSsgiCapture": {
       "direction": "forward",
       "flag": null,
@@ -840,6 +905,11 @@
       "direction": "forward",
       "flag": null,
       "header": "llrhiwetlook.h"
+    },
+    "sWindowPictureLost": {
+      "direction": "forward",
+      "flag": null,
+      "header": "llrhi.h"
     }
   },
   "scene_virtuals": [
@@ -870,6 +940,8 @@
     "viewTurn",
     "problems",
     "collect",
-    "takeStats"
+    "takeStats",
+    "string",
+    "diagDropSummary"
   ]
 }

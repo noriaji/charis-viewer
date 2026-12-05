@@ -4829,7 +4829,15 @@ void callAfterCOFFetch(nullary_func_t cb)
 
         // Special case, startup should have marked cof as FETCH_RECURSIVE
         // to prevent dupplicate request, remove that
-        cat->setFetching(LLViewerInventoryCategory::FETCH_NONE);
+        // <plus> login inventory guard (research/410 B5): no Current Outfit folder (an inventory without one,
+        // as on some OpenSim grids): nothing to clear, and the fetch below goes on as before (a missing folder
+        // makes its observer finish at once, so cb still runs). Whatever PlusInvLoginGuard is: upstream's line
+        // touches a null folder there.
+        if (cat)
+        {
+            cat->setFetching(LLViewerInventoryCategory::FETCH_NONE);
+        }
+        // </plus>
         callAfterCategoryFetch(cat_id, cb);
     }
 }

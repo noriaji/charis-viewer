@@ -42,6 +42,7 @@
 #include "llvolumemgr.h"
 #include "pipeline.h"
 #include "llrhigl.h"     // <plus> research/207 T5 </plus>
+#include "plus/physlight/physlight.h" // <plus> physlight (research/416) </plus>
 
 LLGLTFMaterialPreviewMgr gGLTFMaterialPreviewMgr;
 
@@ -425,6 +426,8 @@ bool LLGLTFPreviewTexture::render()
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
 
     if (!mShouldRender) { return false; }
+
+    const plus::physlight::NeutralScope physlight_neutral; // <plus> physlight (research/416): the preview is not the world's picture: every factor and the ratio are 1 until it is drawn </plus>
 
     LLRHI::clearColor(0, 0, 0, 0);     // <plus> research/207 T5 </plus>
     LLRHI::clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);     // <plus> research/207 T5 </plus>

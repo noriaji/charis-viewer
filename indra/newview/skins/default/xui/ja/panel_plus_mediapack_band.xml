@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel name="plus_mediapack_band">
+	<string name="btn_get">取得する</string>
+	<string name="tip_get">「詳細」でチェックした部品（初めは両方）を github.com から取得します。取得中もビューワは使えます。進み具合は右下に出ます。</string>
+	<string name="btn_later">今はしない</string>
+	<string name="tip_later">次に起動した時に、もう一度お尋ねします。</string>
+	<string name="btn_more">詳細</string>
+	<string name="tip_more">取得するもの、取得先、置き場所を表示します。</string>
+	<string name="btn_never">今後は聞かない</string>
+	<string name="tip_never">今後はお尋ねしません。部品が要る窓や、環境設定 > セットアップ からはいつでも取得できます。</string>
+	<string name="tip_close">今はしない（次の起動でまたお尋ねします）</string>
+	<string name="chk_auto">今後は尋ねずに全部取得する（今回はチェックしたものだけ）</string>
+	<string name="where">取得先は github.com で、1 回だけです。置き場所は %LOCALAPPDATA%\CharisViewer\media-pack で、環境設定 > セットアップ からいつでも削除できます。部品が新しくなった時も、先にお尋ねします。</string>
+</panel>

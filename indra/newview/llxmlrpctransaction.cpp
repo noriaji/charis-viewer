@@ -49,6 +49,7 @@
 
 #include "llappviewer.h"
 #include "lltrans.h"
+#include "plus/loginfast/loginfast.h" // <plus> login timeline (research/397) </plus>
 
 // Static instance of LLXMLRPCListener declared here so that every time we
 // bring in this code, we instantiate a listener. If we put the static
@@ -132,6 +133,7 @@ void LLXMLRPCTransaction::Handler::onCompleted(LLCore::HttpHandle handle,
     if (!status)
     {
         mImpl->setHttpStatus(status);
+        plus::loginfast::markHttpFailed(status.toTerseString()); // <plus> login timeline (research/397) </plus>
         LLSD errordata = status.getErrorData();
         mImpl->mErrorCertData = errordata;
 
@@ -165,6 +167,14 @@ void LLXMLRPCTransaction::Handler::onCompleted(LLCore::HttpHandle handle,
     // coroutine. HB
     mImpl->mHasResponse = true;
     mImpl->setStatus(LLXMLRPCTransaction::StatusComplete);
+    // <plus> login timeline (research/397): what the transfer was
+    if (mImpl->mTransferStats)
+    {
+        const LLCore::HttpResponse::TransferStats& ts = *mImpl->mTransferStats;
+        plus::loginfast::markHttpResponse((F64)mImpl->mResponseText.size(), ts.mBodyBytes, ts.mHavePhases,
+            ts.mNameLookup, ts.mConnect, ts.mAppConnect, ts.mStartTransfer, ts.mPhaseTotal, (S32)ts.mNumConnects);
+    }
+    // </plus>
 }
 
 //=========================================================================
@@ -305,6 +315,8 @@ bool LLXMLRPCTransaction::Impl::process()
     // Parse the response when we have one and it has not yet been parsed. HB
     if (mHasResponse && !mResponseParsed)
     {
+        const F64 parse_begin = LLTimer::getTotalSeconds(); // <plus> login timeline (research/397) </plus>
+        bool parse_ok = false; // <plus> login timeline (research/397) </plus>
         LLXMLNodePtr root;
         bool strip_escaped_strings = LLXMLNode::sStripEscapedStrings;
         LLXMLNode::sStripEscapedStrings = false;
@@ -316,6 +328,7 @@ bool LLXMLRPCTransaction::Impl::process()
         }
         else if (parseResponse(root))
         {
+            parse_ok = true; // <plus> login timeline (research/397) </plus>
             LL_INFOS() << "XMLRPC response parsed successfully; request URI: "
                        << mURI << LL_ENDL;
         }
@@ -326,6 +339,7 @@ bool LLXMLRPCTransaction::Impl::process()
         }
         LLXMLNode::sStripEscapedStrings = strip_escaped_strings;
         mResponseParsed = true;
+        plus::loginfast::markParsed(LLTimer::getTotalSeconds() - parse_begin, parse_ok); // <plus> login timeline (research/397) </plus>
     }
 
     switch (mStatus)

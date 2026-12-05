@@ -40,6 +40,9 @@
 #include "llvoiceclient.h"
 #include "llrender.h"
 #include "llagent.h"
+// <plus> uiscope: the voice dot is not drawn while the camera path / a shot hides the UI (plus/uiscope)
+#include "plus/uiscope/uiscope.h"
+// </plus>
 
 //brent's wave image
 //29de489d-0491-fb00-7dab-f9e686d31e83
@@ -341,6 +344,12 @@ void LLVoiceVisualizer::render()
     {
         return;
     }
+    // <plus> uiscope: nothing but the 3D world in a recording (plus/uiscope)
+    if (plus::uiscope::hidingForPlayback())
+    {
+        return;
+    }
+    // </plus>
 
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
 

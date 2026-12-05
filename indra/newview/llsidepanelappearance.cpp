@@ -153,6 +153,9 @@ bool LLSidepanelAppearance::postBuild()
     LLPanel* menu_sort_btn_panel = getChild<LLPanel>("options_sort_btn_panel");
     LLPanel* menu_trash_btn_panel = getChild<LLPanel>("trash_btn_panel");
     mPanelOutfitsInventory->setMenuButtons(menu_gear_btn, menu_sort_btn, menu_trash_btn, menu_sort_btn_panel, menu_trash_btn_panel);
+    // <plus> outfit-hierarchy
+    mPanelOutfitsInventory->setFoldersButton(getChild<LLButton>("show_folders_btn"), getChild<LLPanel>("show_folders_btn_panel"));
+    // </plus>
 
     return true;
 }

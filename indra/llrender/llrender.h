@@ -49,6 +49,8 @@
 #include <list>
 #include <vector>
 
+class HBXXH64;  // <plus> overlay-change-only </plus>
+
 class LLVertexBuffer;
 class LLCubeMap;
 class LLImageGL;
@@ -453,6 +455,12 @@ public:
     LLVector3 getUIScale();
 
     void flush();
+    // <plus> overlay-change-only (research/427): while set, flush() folds what it draws into the digest
+    // (modes, counts, vertices, texcoords, colors, unit 0's texture name, the model view, projection and texture
+    // matrices). Main thread only. getDigest(): for the draws that do not go through flush() (plus/rmlui).
+    void setDigest(HBXXH64* digest) { mDigest = digest; }
+    HBXXH64* getDigest() const { return mDigest; }
+    // </plus>
 
     // if list is set, will store buffers in list for later use, if list isn't set, will use cache
     void beginList(std::list<LLVertexBufferData> *list);
@@ -562,6 +570,7 @@ private:
     U32 mLightHash;
     LLColor4 mAmbientLightColor;
 
+    HBXXH64*        mDigest = nullptr;  // <plus> overlay-change-only </plus>
     bool            mDirty;
     U32             mCount;
     U32             mMode;

@@ -74,6 +74,7 @@
 #include "llvieweraudio.h"
 #include "llcorehttputil.h"
 #include "plus/mediareap/mediareap.h" // <plus> media-reap </plus>
+#include "plus/mediapack/mediapack.h" // <plus> mediapack (research/415) </plus>
 #include "plus/background/background.h" // <plus> research/303 </plus>
 
 #include "llfloaterwebcontent.h"    // for handling window close requests and geometry change requests in media browser windows.
@@ -1822,6 +1823,11 @@ LLPluginClassMedia* LLViewerMediaImpl::newSourceFromMediaType(std::string media_
 
         std::string launcher_name = gDirUtilp->getLLPluginLauncher();
         std::string plugin_name = gDirUtilp->getLLPluginFilename(plugin_basename);
+        // <plus> mediapack (research/415): the folder the plugin is started from is the shipped llplugin/ when it has the
+        // DLL, else the folder of the media pack (the browser and music/video parts are fetched on the user's say-so)
+        const std::string plugin_dir = plus::mediapack::pluginDirFor(plugin_basename);
+        plugin_name = plus::mediapack::pluginFileIn(plugin_dir, plugin_name);
+        // </plus>
 
         std::string user_data_path_cache = gDirUtilp->getCacheDir(false);
         user_data_path_cache += gDirUtilp->getDirDelimiter();
@@ -1879,7 +1885,7 @@ LLPluginClassMedia* LLViewerMediaImpl::newSourceFromMediaType(std::string media_
 
             media_source->setTarget(target);
 
-            const std::string plugin_dir = gDirUtilp->getLLPluginDir();
+            // <plus> mediapack: plugin_dir is chosen above (the official line here took getLLPluginDir()) </plus>
             if (media_source->init(launcher_name, plugin_dir, plugin_name, gSavedSettings.getBOOL("PluginAttachDebuggerToPlugins")))
             {
                 return media_source;
@@ -1893,6 +1899,12 @@ LLPluginClassMedia* LLViewerMediaImpl::newSourceFromMediaType(std::string media_
     }
     LL_WARNS_ONCE("Plugin") << "plugin initialization failed for mime type: " << media_type << LL_ENDL;
 
+    // <plus> mediapack (research/415): the media pack is not there: no English "NoPlugin" notice (the UI of the pack says it)
+    if (plus::mediapack::onPluginMissing(plugin_basename))
+    {
+        return NULL;
+    }
+    // </plus>
     if(gAgent.isInitialized())
     {
         if (std::find(sMimeTypesFailed.begin(), sMimeTypesFailed.end(), media_type) == sMimeTypesFailed.end())
@@ -3401,6 +3413,14 @@ void LLViewerMediaImpl::handleMediaEvent(LLPluginClassMedia* plugin, LLPluginCla
 
             // Reset the last known state of the media to defaults.
             resetPreviousMediaState();
+
+            // <plus> mediapack (research/415): a plugin of a media pack that did not start because a file of the pack is gone:
+            // the pack goes Corrupt and its UI offers to get it again; no English notice
+            if (plus::mediapack::onPackPluginFailed(LLMIMETypes::implType(mCurrentMimeType)))
+            {
+                break;
+            }
+            // </plus>
 
             // TODO: may want a different message for this case?
             LLSD args;

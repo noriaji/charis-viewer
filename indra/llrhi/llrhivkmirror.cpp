@@ -25,6 +25,7 @@
 #include "linden_common.h"
 
 #include "llrhivkmirror.h"
+#include "llstartspan.h" // <plus> startup trace (research/413) </plus>
 
 #if LL_VULKAN && LL_WINDOWS
 
@@ -981,14 +982,17 @@ namespace
 
 void LLRHIVKMirror::install(bool validation)
 {
+    LLStartSpan trace_span; // <plus> startup trace (research/413) </plus>
     if (!LLVKDevice::instance().init(validation))
     {
         device_unavailable();
     }
+    trace_span.done("RHI install: Vulkan device (already ready: ~0)"); // <plus> startup trace (research/413) </plus>
     if (!LLVKMirror::instance().init())
     {
         vulkan_unavailable(LLRHI::VulkanUnavailable::SetupFailed, "The Vulkan frame could not be set up (see the log)");
     }
+    trace_span.done("RHI install: LLVKMirror::init (pools, frames)"); // <plus> startup trace (research/413) </plus>
 
     sDir = env_string("LLRHI_VK_CAPTURE_DIR");
     if (sDir.empty())
@@ -1084,7 +1088,10 @@ void LLRHIVKMirror::install(bool validation)
         sSwapchain.setImageCount((U32)llmin(images, (U64)8));
     }
     sSwapchain.setNoTearing(LLRHI::sPresentMailbox);
-    if (!sSwapchain.init(frame_window()))
+    trace_span.done("RHI install: hooks and settings before swapchain"); // <plus> startup trace (research/413) </plus>
+    const bool swapchain_ok = sSwapchain.init(frame_window());   // <plus> startup trace (research/413) </plus>
+    trace_span.done("Vulkan swapchain init"); // <plus> startup trace (research/413) </plus>
+    if (!swapchain_ok)
     {
         // research/90 G1: the GPU has what the renderer needs, but the window
         // cannot show its frames (e.g. the driver refuses a swapchain on a
@@ -1158,6 +1165,12 @@ void LLRHIVKMirror::onGLShutdown()
     // at exit (llvkdevice.cpp, LLVKDevice::shutdown): the process exit frees them.
 }
 
+// research/425: the limits of the waits of the fast exit (the only place they are defined). Each present wait is 500 ms at
+// most (one in onExitWindowHide, one in onFastExit), the GPU wait 1 s: only when the driver does not return; a quiet
+// GPU returns at once.
+static constexpr unsigned EXIT_PRESENT_WAIT_MS = 500;
+static constexpr unsigned EXIT_GPU_WAIT_MS = 1000;
+
 void LLRHIVKMirror::onFastExit()
 {
     // research/276: nothing is joined or destroyed (the process ends right after). The main loop has
@@ -1169,6 +1182,36 @@ void LLRHIVKMirror::onFastExit()
     {
         LLVKDevice::instance().savePipelineCache(2000);
     }
+    // research/425: the process ends right after, with the GPU and the driver's present work left quiet. A process
+    // that ends while a present is inside the driver (nvoglv, win32u DDI wait) can stay as a ghost that no
+    // TerminateProcess ends. Presents are closed since the window was hidden (onExitWindowHide); here the submitted
+    // work is waited for, with a limit: a driver that does not return must not keep the exit (the caller ends the
+    // process in any case).
+    if (LLVKDevice::instance().isReady())
+    {
+        const bool presents_idle = LLVKMirror::instance().quiesceForExit(EXIT_PRESENT_WAIT_MS);
+        if (!presents_idle)
+        {
+            // A present is stuck in the driver and holds the queue: waitIdle would wait for the same queue and only
+            // add 1 s to the exit.
+            LL_WARNS("VKMirror") << "Fast exit: a present did not return in time: the GPU wait is skipped, ending the process anyway" << LL_ENDL;
+        }
+        else if (!LLVKDevice::instance().waitIdleForExit(EXIT_GPU_WAIT_MS))
+        {
+            LL_WARNS("VKMirror") << "Fast exit: the device did not come idle in time: ending the process anyway" << LL_ENDL;
+        }
+    }
+}
+
+bool LLRHIVKMirror::onExitWindowHide()
+{
+    if (!LLVKDevice::instance().isReady())
+    {
+        return true;
+    }
+    // Presents are closed first, then the one in hand is waited for: nothing is inside the driver's present when
+    // the window goes away, and nothing is made into it afterwards.
+    return LLVKMirror::instance().quiesceForExit(EXIT_PRESENT_WAIT_MS);
 }
 
 void LLRHIVKMirror::onFrameNotShown()
@@ -1289,6 +1332,11 @@ void LLRHIVKMirror::onGLShutdown()
 
 void LLRHIVKMirror::onFastExit()
 {
+}
+
+bool LLRHIVKMirror::onExitWindowHide()
+{
+    return true;
 }
 
 void LLRHIVKMirror::onFrameNotShown()

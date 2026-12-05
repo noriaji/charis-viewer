@@ -26,6 +26,7 @@
 /*[EXTRA_CODE_HERE]*/
 
 out vec4 frag_color;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s30): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 #if !defined(HAS_DIFFUSE_LOOKUP)
 uniform sampler2D diffuseMap;
@@ -113,6 +114,7 @@ void main()
     color.a = final_alpha;
 #ifndef IS_HUD
     color.rgb = srgb_to_linear(color.rgb);
+    color.rgb *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s30): a colour that no light falls on is seen as the classic picture shows it: times the main light's factor (the exposure ratio takes it back) </plus>
 #ifdef IS_ALPHA
 
     vec3 sunlit;

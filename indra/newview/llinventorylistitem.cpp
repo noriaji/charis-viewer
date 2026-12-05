@@ -40,6 +40,9 @@
 #include "llinventoryicon.h"
 #include "llinventorymodel.h"
 #include "llviewerinventory.h"
+#include "llinspecttexture.h"   // <plus> invthumbtip </plus>
+#include "lltooltip.h"          // <plus> invthumbtip </plus>
+#include "plus/invthumbtip/invthumbtip.h"   // <plus> invthumbtip </plus>
 
 static LLWidgetNameRegistry::StaticRegistrar sRegisterPanelInventoryListItemBaseParams(typeid(LLPanelInventoryListItemBase::Params), "inventory_list_item");
 
@@ -444,6 +447,30 @@ void LLPanelInventoryListItemBase::setTitle(const std::string& title,
 bool LLPanelInventoryListItemBase::handleToolTip( S32 x, S32 y, MASK mask)
 {
     LLRect text_box_rect = mTitleCtrl->getRect();
+
+    // <plus> invthumbtip: FS "make inventory thumbnail tooltips work with inventory lists" (an item with a picture)
+    if (plus::invthumbtip::tipsOn() && text_box_rect.pointInRect(x, y))
+    {
+        if (const LLViewerInventoryItem* inventoryItem = gInventory.getItem(mInventoryItemUUID))
+        {
+            const LLUUID& thumbnailUUID = inventoryItem->getThumbnailUUID();
+            if (thumbnailUUID.notNull())
+            {
+                LLSD params;
+                params["thumbnail_id"] = thumbnailUUID;
+
+                LLToolTipMgr::instance().show(LLToolTip::Params()
+                    .message(inventoryItem->getName())
+                    .sticky_rect(calcScreenRect())
+                    .delay_time(plus::invthumbtip::tipDelay())
+                    .create_callback(boost::bind(&LLInspectTextureUtil::createInventoryToolTip, _1))
+                    .create_params(params));
+                return true;
+            }
+        }
+    }
+    // </plus>
+
     if (text_box_rect.pointInRect(x, y) &&
         mTitleCtrl->getTextPixelWidth() <= text_box_rect.getWidth())
     {

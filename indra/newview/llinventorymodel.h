@@ -293,6 +293,7 @@ private:
 public:
     static bool getIsFirstTimeInViewer2();
     static bool  isSysFoldersReady() { return (sPendingSystemFolders == 0); }
+    static S32   getPendingSystemFolders() { return sPendingSystemFolders; } // <plus> login inventory guard: the 30 s warning (research/410 B6) </plus>
 
 private:
     static bool sFirstTimeInViewer2;

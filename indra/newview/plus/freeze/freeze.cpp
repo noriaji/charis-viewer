@@ -709,6 +709,11 @@ namespace plus::freeze
         return now - sFrozenTotal - (sFrozen ? now - sFrozenSince : 0.0);
     }
 
+    bool worldPinned()
+    {
+        return sFrozen && sPinned;
+    }
+
     F32 frozenSeconds()
     {
         return sFrozen ? static_cast<F32>(LLFrameTimer::getElapsedSeconds() - sFrozenSince) : 0.f;

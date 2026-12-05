@@ -144,4 +144,13 @@
   <texture name="Parcel_ForSale_Light" file_name="charis/icon_parcel_forsale_light.png" preload="false" />
   <texture name="Pathfinding_Dirty" file_name="charis/icon_pathfinding_dirty.png" preload="false" />
   <texture name="Pathfinding_Disabled" file_name="charis/icon_pathfinding_disabled.png" preload="false" />
+  <!-- made with the list, not on first use (PRELOAD_NAMES) -->
+  <texture name="silhouette.j2c" preload="true" />
+  <texture name="NoEntryLines" preload="true" />
+  <texture name="NoEntryPassLines" preload="true" />
+  <texture name="transparent.j2c" preload="true" />
+  <texture name="pixiesmall.j2c" preload="true" />
+  <texture name="cloud-particle.j2c" preload="true" />
+  <texture name="script_error.j2c" preload="true" />
+  <texture name="Inv_Mesh" preload="true" />
 </textures>

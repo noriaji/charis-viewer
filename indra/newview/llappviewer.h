@@ -106,6 +106,7 @@ public:
     virtual bool init();            // Override to do application initialization
     virtual bool cleanup();         // Override to do application cleanup
     virtual bool frame(); // Override for application body logic
+    void ensureGameControl(); // <plus> game input init at the first need, later calls do nothing (research/414 G) </plus>
 
     // Application control
     void flushLFSIO(); // waits for lfs transfers to complete

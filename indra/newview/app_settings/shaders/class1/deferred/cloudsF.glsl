@@ -123,6 +123,9 @@ vec3 plusToSrgb(vec3 c);
 
 // plus/rainbow (research/255): the bow, as the sky's (skyRainbowF.glsl)
 vec3 plusRainbowOver(vec3 shown, vec3 view_dir);
+
+// plus/lightning (research/401): the flash, as the sky's (skyLightningF.glsl)
+vec3 plusLightningOver(vec3 shown, vec3 view_dir, float gain);
 // </plus>
 
 vec4 cloudNoise(vec2 uv)
@@ -553,6 +556,15 @@ void main()
     if (alpha1 > 0.0)
     {
         color.rgb = plusRainbowOver(color.rgb, rel_pos_norm);
+    }
+    // </plus>
+
+    // <plus> plus/lightning (research/401): the flash lights the clouds too, more than the sky (they are lit
+    // from within); the sky behind them gets the same flash, so the two blend to the flash on the sky
+    // plus a little more where the clouds are
+    if (alpha1 > 0.0)
+    {
+        color.rgb = plusLightningOver(color.rgb, rel_pos_norm, 1.35);
     }
     // </plus>
 

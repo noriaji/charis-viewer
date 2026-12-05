@@ -114,7 +114,14 @@ public:
     }
     // The image acquire() gave will not be presented (the frame's submission
     // failed): the next acquire recreates the swapchain, which gives it back.
-    void dropUnpresented() { mStale = true; }
+    void dropUnpresented() { mStale = true; mPictureLost.store(true, std::memory_order_relaxed); }
+    // overlay-change-only (research/427): the picture the window last got is not what it shows now (a new
+    // swapchain's images are empty; a frame skipped for want of a free image or while minimized; a failed
+    // present). True from the start. Set on the frame's thread and the present thread; the one that hands the
+    // window a new picture clears it (LLVKWindows).
+    bool pictureLost() const { return mPictureLost.load(std::memory_order_relaxed); }
+    void losePicture() { mPictureLost.store(true, std::memory_order_relaxed); }
+    void pictureHanded() { mPictureLost.store(false, std::memory_order_relaxed); }
     // The window's surface is gone (VK_ERROR_SURFACE_LOST_KHR) and new ones
     // made in its place (acquire() tries every SURFACE_RETRY_DELAY) kept
     // failing for SURFACE_LOST_LIMIT, counted while the window could show
@@ -243,6 +250,7 @@ private:
     // with it until something else recreates it.
     bool mSuboptimal = false;
     U32 mSuboptimalRecreates = 0;
+    std::atomic<bool> mPictureLost{ true };     // pictureLost()
     std::atomic<bool> mSurfaceLost{ false };    // surfaceLost (presents of detached windows run on a thread of their own)
     S32 mSwapInterval = 1;               // GL swap interval to follow (see setSwapInterval)
     bool mNoTearing = false;             // setNoTearing

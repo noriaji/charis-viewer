@@ -41,8 +41,11 @@ namespace LLRHIVKMirror
     // The viewer is closing (or recreating) its GL context: saves the Vulkan
     // pipeline cache, since the Vulkan device itself is never shut down.
     void onGLShutdown();
-    // LLRHI::onFastExit: the saves of onGLShutdown, with no thread stopped.
+    // LLRHI::onFastExit: the saves of onGLShutdown, with no thread stopped, then the limited waits for the
+    // presents and the GPU (research/425).
     void onFastExit();
+    // LLRHI::onExitWindowHide (research/425): closes the presents, waits for the one under way (500 ms at most).
+    bool onExitWindowHide();
     // A main loop that shows nothing (minimized): its frame ends unshown (fix-pipeleak).
     void onFrameNotShown();
     // LLRHI::frameRecording (research/261): a Vulkan frame is open (true

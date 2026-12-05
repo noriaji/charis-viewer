@@ -18,26 +18,79 @@
  top="0"
  visible="false"
  width="900">
-    <single_folder_inventory_panel
-     name="plus_inv_center_list"
+    <!-- Research/415: the view-mode button turns the thumbnails on in this column only: the pictures
+         (the official gallery) above, the other objects below, as the official single-folder view has them. Off:
+         the gallery (hidden itself, so that it stops following the folder and building new ones; its last folder's observers stay) and its layout panel are hidden and the list has the
+         whole column, as before (invcolumns showThumbs). The panels start at the official view's 2 : 1 (248 : 127,
+         comb_gallery_layout / comb_inventory_layout), here 380 : 190 of the 570 the column starts with; both
+         resize with the column and the drag handle moves the line. Not the official view's one-time reshaping
+         to the contents (LLPanelMainInventory::updateCombinationVisibility): a column's contents change with every
+         folder, and a line set once for the first folder would be wrong for the next. The gap between them
+         (the official 12) is set by invcolumns arrangeCenter while both show. Both panels start at top 0: with the
+         thumbnails off the list lies where it did before. -->
+    <layout_stack
+     name="plus_inv_center_stack"
      follows="all"
      left="0"
      top="0"
      height="570"
      width="900"
      layout="topleft"
-     show_item_link_overlays="true"
-     bg_opaque_color="DkGray2"
-     bg_alpha_color="DkGray2"
-     background_visible="true"
-     border="false"
-     bevel_style="none"
-     scroll.reserve_scroll_corner="false">
-        <item
-         single_folder_mode="true"
-         folder_indentation="-8"/>
-        <folder
-         single_folder_mode="true"
-         folder_indentation="-8"/>
-    </single_folder_inventory_panel>
+     animate="false"
+     drag_handle_thickness="6"
+     drag_handle_first_indent="18"
+     drag_handle_second_indent="18"
+     drag_handle_shift="5"
+     show_drag_handle="true"
+     orientation="vertical">
+        <layout_panel
+         name="plus_inv_center_gallery_layout"
+         border="false"
+         user_resize="true"
+         auto_resize="true"
+         height="380"
+         min_height="100"
+         visible="false">
+            <panel
+             class="inventory_gallery"
+             filename="panel_inventory_gallery.xml"
+             name="plus_inv_center_gallery"
+             left="0"
+             top="0"
+             height="380"
+             background_visible="true"
+             follows="all"
+             layout="topleft"
+             visible="false"/>
+        </layout_panel>
+        <layout_panel
+         name="plus_inv_center_list_layout"
+         border="false"
+         user_resize="true"
+         auto_resize="true"
+         height="190"
+         min_height="100">
+            <single_folder_inventory_panel
+             name="plus_inv_center_list"
+             follows="all"
+             left="0"
+             top="0"
+             height="190"
+             layout="topleft"
+             show_item_link_overlays="true"
+             bg_opaque_color="DkGray2"
+             bg_alpha_color="DkGray2"
+             background_visible="true"
+             border="false"
+             bevel_style="none"
+             scroll.reserve_scroll_corner="false">
+                <item
+                 single_folder_mode="true"
+                 folder_indentation="-8"/>
+                <folder
+                 single_folder_mode="true"
+                 folder_indentation="-8"/>
+            </single_folder_inventory_panel>
+        </layout_panel>
+    </layout_stack>
 </panel>

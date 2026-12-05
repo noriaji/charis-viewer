@@ -91,6 +91,7 @@ uniform sampler2D depthMap;
 uniform sampler2D exclusionTex;
 
 uniform int classic_mode;
+uniform vec3 plus_light_factors; // <plus> physlight (research/416 s29): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture) </plus>
 uniform vec3 lightDir;
 uniform vec3 specular;
 uniform float blurMultiplier;
@@ -100,33 +101,45 @@ uniform vec3 normScale;
 uniform float fresnelScale;
 uniform float fresnelOffset;
 
-// <plus> ocean (plus/ocean): the shore field (R: distance to the shore / 64 m,
-// GB: unit vector to the shore, A: 1 sea, 0.5 pond, 0) and the camera's axes.
-uniform sampler2D plusOceanField;
-uniform vec4 plusOceanArea;     // xy: corner of the field (agent space), z: 1 / span, w: on
-uniform float plusOceanTime;    // seconds, restarts at 1000
-uniform vec3 plusOceanCam;
-uniform vec3 plusOceanRight;
-uniform vec3 plusOceanUp;
-uniform vec3 plusOceanAt;
-uniform float plusOceanFoamSkip; // 1: the foam is skipped where it would be 0 (PlusOceanFoamSkip)
+// <plus> sea (plus/sea, research/402): the ocean swell. Two looping tiles baked once on the CPU
+// (plus/sea/seafft.h), RGBA16F in a 2-D array of 64 frames each: R, G the slope dh/dx and dh/dy
+// (in the tile's own axes), B the foam source (about 1 where the crests break), A the variance
+// of the slope inside the texel (what the mips lose; a pixel that covers many texels is rougher).
+// waterV.glsl gives the world's x and y; the tiles are fixed to the world, turned to the swell's
+// direction. Nothing moves a vertex: the slopes go into the official waves' normals.
+#ifdef PLUS_SEA_SWELL
+uniform sampler2DArray plus_sea_swell0;     // the wide tile (256 m at size 1)
+uniform sampler2DArray plus_sea_swell1;     // the narrow tile (64 m)
+uniform vec4 plusSeaParams;     // x: strength (0: no swell), y: whitecaps, z: debug view (1 slopes, 2 foam source), w: -
+uniform vec4 plusSeaFrame;      // x, y: the frame (0..64) of the wide and the narrow tile, z, w: cos and sin of the direction
+uniform vec4 plusSeaShift;      // the tiles' shift in metres: xy wide, zw narrow
+uniform vec4 plusSeaTile;       // x, y: 1 / the side of the wide and of the narrow tile
+uniform vec4 plusSeaFade;       // the distances the wide (xy) and the narrow (zw) tile fade out between
+in vec2 vary_sea_xy;
 
-// Smooth value noise (about 0..1) for the foam's lace.
-float plusOceanHash(vec2 p)
+const float PLUS_SEA_REFL_GAIN = 0.3;           // the share of the swell's slope the reflections (mirror, SSR) get
+const float PLUS_SEA_NORMSCALE_REF = 2.0;       // the EEP water's normScale (mean) at which the swell has the strength asked for
+const float PLUS_SEA_ROUGH_GAIN = 0.5;          // how far the slopes' variance inside a pixel roughens the water
+const float PLUS_SEA_FOAM_FROM = 0.35;          // the foam source (x strength) where foam starts ...
+const float PLUS_SEA_FOAM_FULL = 0.9;           // ... and where it is full
+const float PLUS_SEA_FOAM_MAX = 0.95;           // the foam's colour never goes above this (it does not stick to white under a bright sky)
+const float PLUS_SEA_FOAM_ALBEDO = 0.75;        // the foam's colour, as a share of the light (never a white that glows)
+
+// The frame between two of the 64 (the loop closes: 63 goes on to 0).
+vec4 plusSeaFetch0(vec2 uv, float frame)
 {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    float f0 = floor(frame);
+    return mix(texture(plus_sea_swell0, vec3(uv, mod(f0, 64.0))),
+               texture(plus_sea_swell0, vec3(uv, mod(f0 + 1.0, 64.0))), frame - f0);
 }
 
-float plusOceanNoise(vec2 p)
+vec4 plusSeaFetch1(vec2 uv, float frame)
 {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(plusOceanHash(i), plusOceanHash(i + vec2(1.0, 0.0)), f.x),
-               mix(plusOceanHash(i + vec2(0.0, 1.0)), plusOceanHash(i + vec2(1.0, 1.0)), f.x), f.y);
+    float f0 = floor(frame);
+    return mix(texture(plus_sea_swell1, vec3(uv, mod(f0, 64.0))),
+               texture(plus_sea_swell1, vec3(uv, mod(f0 + 1.0, 64.0))), frame - f0);
 }
+#endif
 // </plus>
 
 //bigWave is (refCoord.w, view.w);
@@ -231,6 +244,74 @@ void main()
 
     generateWaveNormals(wave1, wave2, wave3);
 
+    // <plus> sea (plus/sea, research/402): the swell's slopes added to the three waves (each gets
+    // the same, and their mix below weighs the three to 1: the mix's x and y take it in full).
+    // Before everything that reads the waves: the fresnel, the light, the reflections.
+#ifdef PLUS_SEA_SWELL
+    vec2 sea_slope = vec2(0.0);     // the tile's slope in the world's axes (before the gain)
+    float sea_foam_src = 0.0;
+    float sea_rough = 0.0;
+    // strength x the EEP water's normScale link x the low camera's weakening: the swell's gain, and
+    // the same for the whitecaps and the foam view (a quiet water set in the EEP, or a view across the
+    // water from just above it, gets fewer whitecaps too)
+    float sea_scale = 0.0;
+    vec2 sea_added = vec2(0.0);     // all that was added to the waves' x and y
+    if (plusSeaParams.x > 0.0)
+    {
+        // the world's x, y in the tile's axes: q = R p (the swell travels along the tile's +x)
+        vec2 sea_q = vec2(plusSeaFrame.z * vary_sea_xy.x + plusSeaFrame.w * vary_sea_xy.y,
+                         -plusSeaFrame.w * vary_sea_xy.x + plusSeaFrame.z * vary_sea_xy.y);
+        float sea_w0 = 1.0 - smoothstep(plusSeaFade.x, plusSeaFade.y, dist);
+        float sea_w1 = 1.0 - smoothstep(plusSeaFade.z, plusSeaFade.w, dist);
+        vec4 sea_t0 = plusSeaFetch0((sea_q + plusSeaShift.xy) * plusSeaTile.x, plusSeaFrame.x);
+        vec4 sea_t1 = plusSeaFetch1((sea_q + plusSeaShift.zw) * plusSeaTile.y, plusSeaFrame.y);
+        vec2 sea_g = sea_t0.xy * sea_w0 + sea_t1.xy * sea_w1;
+        sea_slope = vec2(plusSeaFrame.z * sea_g.x - plusSeaFrame.w * sea_g.y,
+                         plusSeaFrame.w * sea_g.x + plusSeaFrame.z * sea_g.y);
+        sea_foam_src = max(sea_t0.z * sea_w0, sea_t1.z * sea_w1);
+
+        // the water's own scale (the EEP "normal scale") and the camera's height over the water
+        // (c: the sine of the view's elevation; a low camera sees the far slopes edge on)
+        vec3 sea_n_up = normalize(vN);
+        vec3 sea_n_t = normalize(vT);
+        vec3 sea_n_b = cross(sea_n_up, sea_n_t);
+        float sea_c = clamp(-dot(viewVec, sea_n_up), 0.0, 1.0);
+        float sea_link = clamp(dot(normScale, vec3(1.0 / 3.0)) / PLUS_SEA_NORMSCALE_REF, 0.0, 2.0);
+        sea_scale = plusSeaParams.x * sea_link * mix(0.25, 1.0, smoothstep(0.03, 0.3, sea_c));
+        float sea_gain = sea_scale;
+        sea_rough = sqrt(sea_t0.w * sea_w0 * sea_w0 + sea_t1.w * sea_w1 * sea_w1) * sea_gain * PLUS_SEA_ROUGH_GAIN;
+
+        // N.V of the water before the swell is added: the fix below is for what the swell turned
+        // away, not for the EEP waves' own facing away (that stays as the official water has it)
+        vec3 sea_v = vec3(dot(-viewVec, sea_n_t), dot(-viewVec, sea_n_b), sea_c);
+        float sea_nv0 = dot(normalize((wave1 + wave2 * 0.4 + wave3 * 0.6) * 0.5), sea_v);
+
+        sea_added = -sea_slope * sea_gain;
+        wave1.xy += sea_added;
+        wave2.xy += sea_added;
+        wave3.xy += sea_added;
+
+        // what the swell turned away from the eye (N.V now under t, t = the smaller of 0.05 and the N.V
+        // before the swell) is moved toward the eye's side along the water's up (in the water's own axes,
+        // where up is z); the result is positive, not exactly t. Where the official waves faced away
+        // themselves (N.V < 0), it goes back only to their own value.
+        float sea_t = min(0.05, sea_nv0);
+        vec3 sea_sum = (wave1 + wave2 * 0.4 + wave3 * 0.6) * 0.5;
+        vec3 sea_n = normalize(sea_sum);
+        float sea_nv = dot(sea_n, sea_v);
+        if (sea_nv < sea_t)
+        {
+            vec3 sea_n2 = normalize(sea_n + vec3(0.0, 0.0, (sea_t - sea_nv) / max(sea_c, 0.01)));
+            vec2 sea_fix = sea_n2.xy / max(sea_n2.z, 0.05) * sea_sum.z - sea_sum.xy;
+            wave1.xy += sea_fix;
+            wave2.xy += sea_fix;
+            wave3.xy += sea_fix;
+            sea_added += sea_fix;
+        }
+    }
+#endif
+    // </plus>
+
     float dmod = sqrt(dist);
     vec2 distort = (refCoord.xy/refCoord.z) * 0.5 + 0.5;
 
@@ -252,7 +333,15 @@ void main()
     vec3 up = transform_normal(vN, vT, vB, vec3(0,0,1));
     float vdu = -dot(viewVec, up)*2;
 
+    // <plus> sea (plus/sea, research/402 1.3): the reflections get PLUS_SEA_REFL_GAIN of the swell's slope
+#ifdef PLUS_SEA_SWELL
+    vec3 wave_refl = wavef;
+    wave_refl.xy -= sea_added * (1.0 - PLUS_SEA_REFL_GAIN);
+    vec3 wave_ibl = wave_refl * normScale;
+#else
     vec3 wave_ibl = wavef * normScale;
+#endif
+    // </plus>
     wave_ibl.z *= 2.0;
     wave_ibl = transform_normal(vN, vT, vB, normalize(wave_ibl));
 
@@ -309,7 +398,7 @@ void main()
     vec4 fb = texture(screenTex, distort2);
 
 #else
-    vec4 fb = applyWaterFogViewLinear(viewVec*2048.0, vec4(1.0));
+    vec4 fb = applyWaterFogViewLinear(viewVec*2048.0, vec4(vec3(1.0 + plus_light_factors.y), 1.0)); // <plus> physlight (research/416 s31): the background's 1 is the classic picture's: times the main light's factor </plus>
 
     if (water_mask < 1)
         discard;
@@ -317,6 +406,11 @@ void main()
 
     float metallic = 1.0;
     float perceptualRoughness = blurMultiplier;
+    // <plus> sea (plus/sea, research/402): the slopes the mips averaged away are a roughness
+#ifdef PLUS_SEA_SWELL
+    perceptualRoughness = min(1.0, perceptualRoughness + sea_rough);
+#endif
+    // </plus>
     float gloss      = 1 - perceptualRoughness;
 
     vec3  irradiance = vec3(0);
@@ -369,73 +463,43 @@ void main()
     fade = min(1, fade);
     color = mix(fb.rgb, color, fade);
 
+    // <plus> sea (plus/sea, research/402): whitecaps where the swell's crests break. Lit as the water
+    // itself is (the punctual light's own terms: the sun with its shadow, the ambient, the air
+    // between), with no floor of its own (it does not glow at night), and under the albedo cap.
+#ifdef PLUS_SEA_SWELL
 #ifdef TRANSPARENT_WATER
-    // <plus> ocean (plus/ocean): a thin white line where the water is shallow, and on the sea
-    // a thin sheet that runs up and back, and a few thin lines of surf coming in towards the
-    // shore. The depth behind the water gives the line (any shore, pier or rock); the field
-    // gives the sea, the distance to the shore and its direction.
-    if (plusOceanArea.w > 0.5)
+    if (plusSeaParams.x > 0.0 && plusSeaParams.y > 0.0)
     {
-        vec3 ocean_world = plusOceanCam + pos.x * plusOceanRight + pos.y * plusOceanUp - pos.z * plusOceanAt;
-        vec2 ocean_uv = (ocean_world.xy - plusOceanArea.xy) * plusOceanArea.z;
-        vec4 shore = vec4(0.0);
-        bool foam_here = all(greaterThan(ocean_uv, vec2(0.0))) && all(lessThan(ocean_uv, vec2(1.0)));
-        if (foam_here)
-        {
-            shore = textureLod(plusOceanField, ocean_uv, 0.0);
-            // No foam at all 30 m or more from the shore (reach and zone below are exactly 0
-            // there), nor where the field holds neither sea nor pond (sea_k and pond_k are
-            // exactly 0): the colour would stay as it is, so the rest is skipped
-            // (plusOceanFoamSkip, research/125 #20).
-            foam_here = plusOceanFoamSkip < 0.5 || (shore.r * 64.0 < 30.0 && shore.a > 0.2);
-        }
-        if (foam_here)
-        {
-            float sea_k = smoothstep(0.6, 0.9, shore.a);
-            float pond_k = (1.0 - sea_k) * smoothstep(0.2, 0.4, shore.a);
-            float shore_m = shore.r * 64.0;
-            vec2 to_shore = shore.gb * 2.0 - 1.0;
-
-            // The water's depth straight down, from the depth of the scene behind it.
-            float behind = max(length(refPos) - dist2, 0.0);
-            float depth_m = behind * abs(dot(viewVec, vN));
-
-            // The surge: the water runs up fast and falls back slowly, every 10 s.
-            float cycle = fract(plusOceanTime * 0.1);
-            float surge = cycle < 0.25 ? sin(cycle * 4.0 * 1.5707963) : cos((cycle - 0.25) / 0.75 * 1.5707963);
-
-            // Lace: smooth noise fixed to the world, moved a little with the surge.
-            vec2 lace_p = ocean_world.xy + to_shore * surge * 1.2;
-            float lace = 0.65 * plusOceanNoise(lace_p * 0.17) + 0.35 * plusOceanNoise(lace_p * 0.6);
-
-            // The line at the waterline, and (sea) the thin sheet the wave leaves going back.
-            float line_w = (0.10 + 0.22 * sea_k * surge) * (0.6 + 0.8 * lace);
-            float line = 1.0 - smoothstep(0.35 * line_w, line_w, depth_m);
-            float sheet_w = 0.35 + 1.6 * surge;
-            float sheet = (1.0 - smoothstep(0.0, sheet_w, depth_m)) * smoothstep(0.45, 0.8, lace) * 0.45 * sea_k;
-            // Close to the shore only (a gentle slope would spread them far over the water).
-            float reach = 1.0 - smoothstep(mix(1.0, 1.5 + 4.0 * surge, sea_k), mix(2.5, 3.5 + 8.0 * surge, sea_k), shore_m);
-            float edge_foam = (line * 0.9 + sheet) * reach * (sea_k + pond_k);
-
-            // Surf: thin lines every 14 m, coming in, each with its own gaps.
-            float phase = shore_m / 14.0 + plusOceanTime * 0.07 + lace * 0.15;
-            float crest = smoothstep(0.93, 0.995, 0.5 + 0.5 * sin(6.2831853 * phase));
-            float zone = smoothstep(4.0, 9.0, shore_m) * (1.0 - smoothstep(16.0, 30.0, shore_m));
-            float alive = smoothstep(0.5, 0.75, plusOceanNoise(ocean_world.xy * 0.09 + vec2(mod(floor(phase), 10.0) * 7.3, 0.0)));
-            float wave_foam = crest * zone * alive * sea_k * smoothstep(0.35, 0.65, lace) * 0.5;
-
-            float foam = clamp(edge_foam + wave_foam, 0.0, 1.0) * water_mask;
-            vec3 foam_lit = clamp(amblit + sunlit_linear * shadow * 0.35, vec3(0.08), vec3(1.2));
-            vec3 foam_color = vec3(0.92, 0.96, 1.0) * foam_lit;
-            float far_k = (atten.r + atten.g + atten.b) / 3.0;
-            color = mix(color, foam_color, foam * far_k * 0.85);
-        }
+        float sea_foam = plusSeaParams.y * smoothstep(PLUS_SEA_FOAM_FROM, PLUS_SEA_FOAM_FULL, sea_foam_src * sea_scale);
+        // never brighter than PLUS_SEA_FOAM_MAX: under the old sky's light (sunlit and amblit are scaled
+        // up there) the lit albedo goes past 1 and the foam would stick to a flat white
+        vec3 sea_foam_color = min(vec3(PLUS_SEA_FOAM_ALBEDO) * (sunlit_linear * shadow * clamp(nl, 0.0, 1.0) + amblit) * atten, vec3(PLUS_SEA_FOAM_MAX * (1.0 + plus_light_factors.y))); // physlight (research/416 s30): the cap is in the units of the main light's factor, as frag_color's top is
+        color = mix(color, sea_foam_color, sea_foam * water_mask * fade);
     }
-    // </plus>
 #endif
+#endif
+    // </plus>
 
     float spec = min(max(max(punctual.r, punctual.g), punctual.b), 0);
 
-    frag_color = min(vec4(1),max(vec4(color.rgb, spec * water_mask), vec4(0)));
+    // <plus> sea (plus/sea, research/402 8.1): PlusSeaDebug 1: the tile's slopes as colour (grey: none),
+    // 2: the foam source. Shows whether the swell is there at all, before any look at the picture.
+#ifdef PLUS_SEA_SWELL
+    if (plusSeaParams.z > 0.5 && plusSeaParams.z < 1.5)
+    {
+        color = vec3(0.5 + 4.0 * sea_slope.x, 0.5 + 4.0 * sea_slope.y, 0.5);
+    }
+    else if (plusSeaParams.z > 1.5 && plusSeaParams.z < 2.5)
+    {
+        color = vec3(smoothstep(PLUS_SEA_FOAM_FROM, PLUS_SEA_FOAM_FULL, sea_foam_src * sea_scale));
+    }
+    if (plusSeaParams.z > 0.5 && plusSeaParams.z < 2.5)
+    {
+        color *= 1.0 + plus_light_factors.y; // physlight: the debug colours are in the classic picture's units (as fullbrightF)
+    }
+#endif
+    // </plus>
+
+    frag_color = min(vec4(vec3(1.0 + plus_light_factors.y), 1.0),max(vec4(color.rgb, spec * water_mask), vec4(0))); // <plus> physlight (research/416 s30): the top is the main light's factor times the classic 1 (before the exposure) </plus>
 }
 

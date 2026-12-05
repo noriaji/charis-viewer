@@ -8,8 +8,8 @@
  * the Scopes that are on: the toolbars' flag (one flag in the official code), the HUD's value (one flag) and the
  * name tags' and hover text's values (one flag each).
  *
- * Speed: made and let go once; a tick is a few bool reads and getVisible() calls, no allocation (the list grows
- * only when something is hidden, one entry per kind of bar).
+ * Speed: made and let go once; a tick is a few bool reads and getVisible() calls (the list grows
+ * only when something is hidden, one entry per kind of bar); a Scope that hides toasts also takes the toast list's snapshot each tick (as the official LLToast::updateClass() does).
  *
  * $LicenseInfo:firstyear=2026&license=viewerlgpl$
  * Second Life Viewer Source Code
@@ -46,6 +46,7 @@
 #include "llnavigationbar.h"
 #include "llpanel.h"
 #include "llpaneltopinfobar.h"
+#include "lltoast.h"
 #include "llstatusbar.h"
 #include "lltoolbarview.h"
 #include "llviewercontrol.h"
@@ -124,6 +125,7 @@ namespace plus::uiscope
         hideFloaters(gPlusDetachedFloaterView, Kind::Detached);
         holdHud();
         holdTags();
+        holdToasts();
     }
 
     Scope::~Scope()
@@ -369,6 +371,43 @@ namespace plus::uiscope
         }
     }
 
+    // The notification toasts (the system notices, IMs, group notices, item offers, the nearby chat's toasts): hidden
+    // every frame, as the official channels call setVisible(true) on the old ones when they redraw. Kept as floaters, so
+    // they are shown again at the end (a toast that has faded or been closed meanwhile is skipped: it stays hidden / its
+    // handle is gone). Modal alerts (an answer is awaited) are not hidden: the user must be able to see them. Known and
+    // rare: a toast the official code stores away when a notification window opens in here is shown at the end.
+    void Scope::holdToasts()
+    {
+        if (!mOptions.toasts)
+        {
+            return;
+        }
+        for (LLNotificationsUI::LLToast& toast : LLInstanceTracker<LLNotificationsUI::LLToast>::instance_snapshot())
+        {
+            if (!toast.getVisible() || toast.isModal())
+            {
+                continue;
+            }
+            holdFloater(&toast, Kind::Floater);
+            toast.setVisible(false);
+        }
+    }
+
+    // Keeps 'floater' in the list (once) so that it is shown again at the end; the caller hides it.
+    void Scope::holdFloater(LLFloater* floater, Kind kind)
+    {
+        if (isHeld(floater))
+        {
+            return;
+        }
+        Held held;
+        held.view = static_cast<LLView*>(floater)->getHandle();
+        held.raw  = floater;
+        held.kind = kind;
+        mHeld.push_back(std::move(held));
+        hookClose(mHeld.back());
+    }
+
     // Once, at the entry (and when View > Hide UI is turned off while this follows it): a floater that opens
     // in here is the user's to see.
     void Scope::hideFloaters(LLView* parent, Kind kind)
@@ -385,15 +424,7 @@ namespace plus::uiscope
             {
                 continue;
             }
-            if (!isHeld(floater))
-            {
-                Held held;
-                held.view = static_cast<LLView*>(floater)->getHandle();
-                held.raw  = floater;
-                held.kind = kind;
-                mHeld.push_back(std::move(held));
-                hookClose(mHeld.back());
-            }
+            holdFloater(floater, kind);
             floater->setVisible(false);
         }
     }
@@ -496,6 +527,7 @@ namespace plus::uiscope
         syncHideUi(false);
         holdSingles();
         holdToolbars();
+        holdToasts();
         if (mHudHidden && rlvLocksHud())
         {
             // RLVa locked the HUD on while it is hidden here: shown at once, and not this one's to put back
@@ -559,6 +591,7 @@ namespace plus::uiscope
         options.hud       = Hud::Hide;
         options.tags      = Tags::Hide;
         options.standStop = true;
+        options.toasts    = true;
         mScope            = new Scope(options);
     }
 

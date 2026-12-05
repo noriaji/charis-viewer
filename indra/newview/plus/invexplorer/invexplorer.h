@@ -93,6 +93,10 @@ namespace invexplorer
     // the pane is hidden.
     void showInDetail(LLPanelMainInventory* owner, const std::deque<LLFolderViewItem*>& items);
 
+    // The detail pane shows this one object (the center's thumbnails, which have no folder view rows; research/415).
+    // Nothing while the pane is hidden.
+    void showIdInDetail(LLPanelMainInventory* owner, const LLUUID& id);
+
     // Once per frame (LLPanelMainInventory::draw): plus::invlayout::tick shows the detail pane while
     // the window is wide enough (PlusInvExplorerMinWidth) and PlusInvExplorerDetail is on, and enters
     // or leaves the three columns.

@@ -415,6 +415,7 @@ public:
     void unbindReflectionProbes(LLGLSLShader& shader);
 
     void renderDeferredLighting();
+    void renderPointShadowLights(LLRenderTarget* screen_target); // <plus> research/188: plus/pointshadow, the lights that have a shadow map </plus>
 
     // apply atmospheric haze based on contents of color and depth buffer
     // should be called just before rendering water when camera is under water

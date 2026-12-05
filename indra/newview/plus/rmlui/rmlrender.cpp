@@ -700,6 +700,34 @@ namespace plus::rmlui
             buildRuns(list, alpha);
         }
 
+        // <plus> overlay-change-only (research/427): the runs below are drawn without LLRender::flush, so a detached
+        // window's change check (LLRender::setDigest) is given what they amount to: each command's geometry and
+        // texture serials, translation, scissor and transform, and where the host is. </plus>
+        if (HBXXH64* digest = gGL.getDigest())
+        {
+            struct Part
+            {
+                U64 geometry;
+                U64 texture;
+                F32 x;
+                F32 y;
+                S32 scissor;
+                S32 transform;
+            };
+            const F32 where[7] = { alpha, frame.left_px, frame.top_px, frame.zoom_x, frame.zoom_y, (F32)frame.clip_x, (F32)frame.clip_y };
+            digest->update(where, sizeof(where));
+            const S32 clip_size[2] = { frame.clip_w, frame.clip_h };
+            digest->update(clip_size, sizeof(clip_size));
+            for (const DrawList::Command& command : list.mCommands)
+            {
+                const Part part = { command.geometry_serial, command.texture_serial, command.translation.x, command.translation.y,
+                                    command.scissor, command.transform };
+                digest->update(&part, sizeof(part));
+            }
+            digest->update(list.mScissors.data(), list.mScissors.size() * sizeof(Rml::Rectanglei));
+            digest->update(list.mTransforms.data(), list.mTransforms.size() * sizeof(Rml::Matrix4f));
+        }
+
         LLTexUnit* unit = gGL.getTexUnit(0);
         const Texture* bound = nullptr;
         bool texture_set = false;
@@ -724,6 +752,11 @@ namespace plus::rmlui
                 }
                 bound = run.texture;
                 texture_set = true;
+                if (HBXXH64* digest = gGL.getDigest())
+                {
+                    const U32 name = unit->getCurrTexture();    // the GL texture behind a handle may be made again
+                    digest->update(&name, sizeof(name));
+                }
             }
             const S32 want_blend = run.straight ? 1 : 0;
             if (want_blend != blend)

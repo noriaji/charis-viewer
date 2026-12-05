@@ -32,6 +32,8 @@
 #include "llviewercontrol.h"
 #include "pipeline.h"
 #include "plus/plus.h"
+#include "plus/physlight/physlight.h" // <plus> physlight (research/416 s30) </plus>
+#include "llenvironment.h"
 
 namespace plus::skyscreen
 {
@@ -85,10 +87,25 @@ namespace plus::skyscreen
         return screen;
     }
 
+    F32 noPostCeiling(const LLSettingsSky& sky)
+    {
+        // softenLightF.glsl's final_scale in a classic sky (classic_mode)
+        constexpr F32 CLASSIC_FINAL_SCALE = 1.1f;
+        if (!plus::isNoPost(&sky))
+        {
+            return 0.f;
+        }
+        const F32 scale = current(&sky).hdr_scale * (plus::isClassicSky(&sky) ? CLASSIC_FINAL_SCALE : 1.f);
+        return 1.f / llmax(scale, 1e-3f);
+    }
+
     S32 bind(LLGLSLShader& shader, const Screen& screen)
     {
         shader.uniform1f(sExposure, screen.exposure);
-        shader.uniform1f(sHdrScale, screen.hdr_scale);
+        // physlight (research/416 s30): the sky's pixels are times the main light's factor after sky_hdr_scale (softenLightF.glsl), and these shaders (the stars, the
+        // Milky Way, the night clouds) divide the exposure and plus_sky_hdr_scale out to show what they show: the factor goes in here so it is divided out as well
+        // (1 when not in use). Screen::hdr_scale itself stays sky_hdr_scale (plus/volumetric multiplies its own copy)
+        shader.uniform1f(sHdrScale, screen.hdr_scale * (F32)plus::physlight::lightFactor(LLEnvironment::instance().getIsSunUp()));
         shader.uniform1f(sTonemapMix, screen.tonemap_mix);
         shader.uniform1f(sAces, screen.aces);
         // Bound whether or not it is read, so the shader's sampler is never left unbound; the

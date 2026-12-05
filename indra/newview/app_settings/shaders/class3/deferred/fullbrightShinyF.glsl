@@ -26,6 +26,7 @@
 /*[EXTRA_CODE_HERE]*/
 
 out vec4 frag_color;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s30): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 #ifndef HAS_DIFFUSE_LOOKUP
 uniform sampler2D diffuseMap;
@@ -75,6 +76,7 @@ void main()
     vec3 atten;
     vec3 pos = vary_position;
     calcAtmosphericVars(pos.xyz, vec3(0), 1.0, sunlit, amblit, additive, atten);
+    amblit *= 1.0 + plus_light_factors.x; // <plus> physlight (research/416 s30): this ambient light stands for a probe that did not reach: the ambient light's factor (the sRGB value, as before: close, not exact) </plus>
 
     float env_intensity = vertex_color.a;
 
@@ -86,6 +88,7 @@ void main()
     sampleReflectionProbesLegacy(ambenv, glossenv, legacyenv, vec2(0), pos.xyz, norm.xyz, spec.a, env_intensity, false, amblit);
 
     color.rgb = srgb_to_linear(color.rgb);
+    color.rgb *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s30): a colour that no light falls on is times the main light's factor (see fullbrightF.glsl) </plus>
 
     applyLegacyEnv(color.rgb, legacyenv, spec, pos, norm, env_intensity);
 #endif

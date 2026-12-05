@@ -74,6 +74,7 @@
 #include "llfloater.h"
 #include "llfocusmgr.h"
 #include "llfolderview.h"
+#include "llinventorygallery.h"
 #include "llinventorypanel.h"
 #include "lllayoutstack.h"
 #include "llpanelmaininventory.h"
@@ -96,6 +97,7 @@ namespace
     constexpr char COMBINATION_NAME[] = "combination_view_inventory"; // panel_main_inventory.xml (single-folder view)
     constexpr char CENTER_FILE[]   = "panel_plus_inv_center.xml";
     constexpr char LIST_NAME[]     = "plus_inv_center_list";
+    constexpr char GALLERY_NAME[]  = "plus_inv_center_gallery";
     constexpr char LEFT_SPLIT_NAME[]   = "plus_inv_split";
     constexpr char DETAIL_SPLIT_NAME[] = "plus_inv_detail_split";
     constexpr char SPLIT_LINE_NAME[]   = "plus_inv_split_line";
@@ -113,6 +115,11 @@ namespace
     constexpr S32 LEFT_DEFAULT_PX   = 260;
     constexpr S32 TREE_ITEMS_MIN_PX = 240;   // the tree with its items (tree | detail)
     constexpr S32 CENTER_MIN_PX     = 240;
+    // While the center shows its thumbnails (invcolumns thumbsShown, research/415): the official gallery lays out at
+    // least two pictures in a row (GALLERY_ITEMS_PER_ROW_MIN in llinventorygallery.cpp: 2 * 166 - 16 = 316 px) and
+    // has a scroll bar (15) and its border (2 * 1): 333, rounded up. A window narrower than the entering line plus
+    // 100 px can still show less (the gallery then scrolls sideways, as the official one does).
+    constexpr S32 CENTER_THUMBS_MIN_PX = 340;
     constexpr S32 DETAIL_MIN_PX     = 200;
     constexpr S32 DETAIL_DEFAULT_PX = 260;
     constexpr S32 SPLIT_PX          = 6;     // a split bar between two columns
@@ -479,7 +486,7 @@ namespace
         parent->addChild(split);   // after the box: in front of it and of the tab container
         r.box       = box->getHandle();
         r.leftSplit = split->getDerivedHandle<LLResizeBar>();
-        plus::invcolumns::connectCenter(owner, list);
+        plus::invcolumns::connectCenter(owner, list, box->findChild<LLInventoryGallery>(GALLERY_NAME, true));
         return true;
     }
 
@@ -666,12 +673,12 @@ namespace
         S32 detail = 0;
     };
 
-    Widths share(S32 room_px, Stage stage, S32 left_wish_px, S32 detail_wish_px)
+    Widths share(S32 room_px, Stage stage, S32 left_wish_px, S32 detail_wish_px, S32 center_min_px)
     {
         Widths w;
         if (stage == Stage::ColumnsDetail)
         {
-            const S32 avail_px = room_px - 2 * SPLIT_PX - CENTER_MIN_PX;   // the tree's and the detail's
+            const S32 avail_px = room_px - 2 * SPLIT_PX - center_min_px;   // the tree's and the detail's
             w.tree   = left_wish_px;
             w.detail = detail_wish_px;
             if (w.tree + w.detail > avail_px)
@@ -686,7 +693,7 @@ namespace
         }
         else if (stage == Stage::Columns)
         {
-            w.tree   = llmin(left_wish_px, room_px - SPLIT_PX - CENTER_MIN_PX);
+            w.tree   = llmin(left_wish_px, room_px - SPLIT_PX - center_min_px);
             w.center = room_px - SPLIT_PX - w.tree;
         }
         else
@@ -775,7 +782,8 @@ namespace
         {
             detail_px = llmin(detail_px, r.detailCapPx);
         }
-        const Widths w = share(area.width(), stage, r.leftGrip.wishPx, detail_px);
+        const S32 center_min_px = plus::invcolumns::thumbsShown(owner) ? CENTER_THUMBS_MIN_PX : CENTER_MIN_PX;
+        const Widths w = share(area.width(), stage, r.leftGrip.wishPx, detail_px, center_min_px);
         LLRect rect = contents->getRect();
         rect.mRight = rect.mLeft + w.tree;
         contents->setShape(rect);
@@ -786,14 +794,15 @@ namespace
             x += SPLIT_PX;
             box->setShape(LLRect(x - box_x, area.top - box_y, x + w.center - box_x, area.bottom - box_y));
             x += w.center;
-            left_split->setResizeLimits(CENTER_MIN_PX, w.center + w.tree - LEFT_MIN_PX);
+            left_split->setResizeLimits(llmin(center_min_px, w.center + w.tree - LEFT_MIN_PX), w.center + w.tree - LEFT_MIN_PX);
         }
         if (pane)
         {
             det_split->setShape(LLRect(x, area.top, x + SPLIT_PX, area.bottom));
             x += SPLIT_PX;
             pane->setShape(LLRect(x, area.top, area.right, area.bottom));
-            const S32 given_px = box ? w.center - CENTER_MIN_PX : w.tree - TREE_ITEMS_MIN_PX;   // what a drag may take
+            // What a drag may take (a center below its minimum, the thumbnails' being wider, gives nothing).
+            const S32 given_px = llmax(0, box ? w.center - center_min_px : w.tree - TREE_ITEMS_MIN_PX);
             det_split->setResizeLimits(DETAIL_MIN_PX, w.detail + given_px);
         }
     }

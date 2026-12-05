@@ -41,19 +41,24 @@ What it adds:
 |---|---|---|
 | Speech recognition model download from huggingface.co (subtitles, Whisper) | when you press Download | off |
 | Translation model download from the project's GitHub releases | when you press Download | off |
+| Motion model download from the project's GitHub releases (Motion Between Poses) | when you press Fetch... in its window and confirm | off |
+| Media parts download (the built-in browser, about 147 MB, and parcel music and video, about 42 MB, from the project's GitHub releases) | when you agree (the notice band, a window that needs them, or Get in Preferences > Setup, Media parts); if you chose to get them without asking, a missing part is fetched after the start | ask first |
 | Update check (one small file, `latest.json`, from raw.githubusercontent.com; see [PRIVACY.md](PRIVACY.md)) | at every start (not within 10 minutes of the last try) | on (a notice only; turn it off in Preferences > Setup) |
 | Update download (Setup.exe version only, from the project's GitHub releases) | after you press Download (or without asking, if you chose that) | ask first |
 | Online translation (Azure, DeepL or Google; an official feature) | subtitles with online translation | off |
 | Statistics to the region (the official ViewerStats) | once just after login, then every 5 minutes, at logout and at quit (as the official viewer) | on, as in the official viewer, but without the settings you changed and without the use of Charis windows |
+| Your own pose bridge's HTTP-in address (a Second Life script server, *.secondlife.io or *.lindenlab.com): a hello with a random token, the pose requests and answers you send, and the poses you share or set on someone who agreed (see [PRIVACY.md](PRIVACY.md)) | while the pose bridge is on (Preferences > Privacy, for each account), once logged in; not in a safe start | on |
 | Pose sharing (your own pose, as a shout on a fixed chat channel through your pose bridge, to the Charis Viewers near you; see [PRIVACY.md](PRIVACY.md)) | while you pose your avatar in the poser and Share is on | off |
 | Local MCP server on 127.0.0.1 (a local remote control for the poser) | when you turn it on | off |
 
-There is no crash reporter, no telemetry of its own, and nothing is sent to
-other residents. An update is downloaded only in the Setup.exe version (the zip
+There is no crash reporter and no telemetry of its own. Apart from pose
+requests and pose sharing (above), and RLVa if you turn it on (see
+[PRIVACY.md](PRIVACY.md)), Charis Viewer adds nothing that is sent to other
+residents. An update is downloaded only in the Setup.exe version (the zip
 version never downloads one), and by default only after you press Download;
 you can choose to only be told, or to download without asking. Downloaded
-models are checked against a fixed SHA-256, and updates against the size
-and SHA-256 in the release.
+models and media parts are checked against a fixed SHA-256, and updates
+against the size and SHA-256 in the release.
 
 ## Building
 
@@ -110,14 +115,16 @@ Inc. の商標です。
 
 公式ビューワと同じ Second Life のサービス（ログイン、リージョン、アセット、
 地図、ボイス、ビューワ内の Web ページ）につなぎます。Charis が足す通信は
-上の英語の表のとおりです（更新確認は既定オンで、新しい版を知らせるだけです。更新のダウンロードは
-既定で「尋ねる」。そのほかは既定オフか、公式と同じ統計のみ）。詳しくは [PRIVACY.md](PRIVACY.md)。
+上の英語の表のとおりです（更新確認は既定オンで、新しい版を知らせるだけです。ポーズ依頼の
+ブリッジも既定オンです。更新のダウンロードと、メディア部品（内蔵ブラウザ、パーセルの音楽・動画）の
+取得は、既定で「尋ねる」。そのほかは既定オフか、公式と同じ統計です）。詳しくは [PRIVACY.md](PRIVACY.md)。
 統計は公式と同じく、ログイン直後に 1 回、その後 5 分ごと、ログアウト時と
 終了時に送ります。
-クラッシュレポーターと独自の利用状況の送信はなく、他の住人へ何かを送ることも
-ありません。更新をダウンロードするのは Setup.exe 版だけで（zip 版は取りません）、
+クラッシュレポーターと独自の利用状況の送信はありません。上の表のポーズの依頼と
+ポーズの共有、ご自身でオンにした時の RLVa（[PRIVACY.md](PRIVACY.md)）のほかに、
+Charis が他の住人へ送る物はありません。更新をダウンロードするのは Setup.exe 版だけで（zip 版は取りません）、
 既定では［ダウンロード］を押してからです。「知らせるだけ」や、尋ねずに自動で
-ダウンロードする設定にも変えられます。ダウンロードしたモデルは固定の SHA-256 で、
+ダウンロードする設定にも変えられます。ダウンロードしたモデルとメディア部品は固定の SHA-256 で、
 更新はリリースに書かれた大きさと SHA-256 で確かめます。
 
 ## ビルド

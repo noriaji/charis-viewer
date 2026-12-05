@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Media parts (plus/mediapack, research/415 3.1.3, 3.3, 3.4): the words over a browser view (an LLMediaCtrl: the login
+  screen's news, the terms of service, the search and other windows) while the browser part is not there. mediapackguide.cpp
+  makes it as a child of the view, over all of it (it follows the view's size), and hides its content once the browser
+  part is ready. The content is app_settings/plus/rmlui/mediapack_guide.rml in a plus_rml_view (RmlUi); every word is
+  composed by the code (panel_plus_mediapack_strings.xml: g_*), so this file has no <string>.
+  The panel is not mouse_opaque: with the content hidden a click goes through to the view under.
+-->
+<panel
+ background_visible="false"
+ follows="all"
+ height="200"
+ layout="topleft"
+ mouse_opaque="false"
+ name="plus_mediapack_guide"
+ width="300">
+    <plus_rml_view
+     name="body"
+     document="mediapack_guide.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="0"
+     width="300"
+     height="200" />
+</panel>

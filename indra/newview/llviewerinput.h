@@ -152,6 +152,8 @@ public:
     bool            isMouseBindUsed(const EMouseClickType mouse, const MASK mask, const S32 mode) const;
     // <plus> plus/flycammouse (flycam-keys): a key binding of the mode that scanKey() would call for this key and mask
     bool            isKeyBound(const S32 mode, const KEY key, const MASK mask) const;
+    // plus/windowmode: a global binding of the command on this key with exactly these modifiers, in the mode now
+    bool            hasGlobalKeyBinding(const KEY key, const MASK modifiers, const char* function_name) const;
     // </plus>
     bool            isLMouseHandlingDefault(const S32 mode) const { return mLMouseDefaultHandling[mode]; }
 

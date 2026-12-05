@@ -137,7 +137,7 @@
        plus::chatbar::syncBottomPanel() the bottom panel. The bar is shown by PlusShowChatBar; its width is the user's
        (the resize bar on its right), 320 at start (Firestorm's 256 of 1024 is a quarter; the 10 default bottom
        buttons stay on one row from a 1280 wide window), 200 to 600 (min_dim / max_dim). While the toolbar has buttons
-       its panel keeps at least 480 (its toolbar 400 between the 40 on each side, several buttons a row):
+       its panel keeps at least 480 (its toolbar 480 wide, no side margin, several buttons a row):
        plus::chatbar::syncBottomPanel() narrows the bar (to its min_dim at least) when the window or a pull to the
        right would leave less, or the toolbar would wrap into as many rows as buttons, and widens it back to the
        width the user wants (320, or as dragged) when the window is widened. The toolbar's panel min_dim is lower
@@ -145,7 +145,9 @@
        at the bottom (the toolbar's height, chatbar.cpp CHAT_BAR_HEIGHT): the box 26, the button 22 and the field 20
        in it (its font is the chat font at most SansSerif, set by chatbar.cpp; the field's own background PsFieldBg
        so that it reads as a field, with the words chat_bar_label while empty). ja: the button's word is 7
-       characters (about 91, in 104). -->
+       characters (about 91, in 104).
+       The toolbar fills its panel (left 0, right -1 as Firestorm's; it had the 40 each side of upstream's bar,
+       which left the "fill bar" button size short of the window's edge, toolbar-fill-fix). -->
     <layout_stack name="chat_bar_stack"
                   orientation="horizontal"
                   left="0"
@@ -195,8 +197,8 @@
                          width="192"
                          height="20"
                          bg_visible="true"
-                         bg_writeable_color="PsFieldBg"
-                         bg_focus_color="PsFieldBg"
+                         bg_writeable_color="PsRowHoverBg"
+                         bg_focus_color="PsRowHoverBg"
                          bg_readonly_color="PsFieldBg"
                          text_color="PsTextWhite"
                          cursor_color="PsTextWhite"
@@ -217,8 +219,8 @@
                  button_panel.bg_opaque_image="Rounded_Rect_Top"
                  name="toolbar_bottom"
                  height="30"
-                 left="40"
-                 right="-40"
+                 left="0"
+                 right="-1"
                  top="0"
                  side="bottom"
                  follows="left|right|bottom"

@@ -25,6 +25,8 @@ same files. Read-only on the build folder.
                      next to the viewer exe (the notices in licenses/)
   --allow-no-helpers without them: a warning, not a stop (a test build whose helpers
                      could not be fetched). One of --helpers and this is needed for a zip
+  --allow-unpublished-media-packs
+                     without the gate below: a warning, not a stop (a test build)
   --symbols          also make the symbols zip (the pdb files, for crash dumps)
   --symbols-only     only the symbols zip (no --stage: the release workflow makes it in
                      the build job, which has the pdb files, and the zip in the package
@@ -35,7 +37,13 @@ build (secondlife_setup_tmp.nsi), without the developer-only ones; all license
 files in one folder, licenses/; the license texts of libraries linked into the
 exe that no package brings (indra/llvulkan/thirdparty/*LICENSE*); the shader
 bundle; the helpers (--helpers); README-charis.txt (README-charis-zip.txt next to
-this file).
+this file). Not llplugin/ (the browser and media plugins, 147 + 42 MiB packed in the two packs): they are the media
+packs (make-media-pack.py, research/415) that the viewer fetches when the user agrees;
+slplugin.exe (the launcher) and the licenses (licenses/vlc.txt ...) stay.
+Because the zip then has no browser, it stops unless plus/mediapack/packtable.cpp of this checkout
+holds a filled-in row for each of the two packs (releasecommon.pack_table_problems: size, SHA-256,
+file list, github.com URL; nothing is fetched here: check-release-build.py --media-packs fetch does
+that before the release).
 Names: CharisViewer-<version>-win64.zip (-win64-symbols.zip), all under a folder
 of the same name.
 
@@ -62,14 +70,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True     # no __pycache__ in the source tree
 from releasecommon import (BUNDLE_DIR, BUNDLE_FILES, HELPER_FILES, HELPER_ZIP_NAMES, OUTPUT_REL, PDBS,  # noqa: E402
-                           RELEASE_STAMP, SOURCE, FileListError, checked_rel, read_file_list, read_stamp, release_version,
+                           MEDIA_PACK_DIR, RELEASE_STAMP, SOURCE, FileListError, media_pack_kind, pack_table_problems, checked_rel, read_file_list, read_stamp, release_version,
                            sha256_file, tag_version, viewer_exe)
 README_TEMPLATE = os.path.join(HERE, 'README-charis-zip.txt')
 README_NAME = 'README-charis.txt'
 REQUIRED = ('slplugin.exe', 'llwebrtc.dll', 'licenses.txt', 'licenses-charis.txt', 'ca-bundle.crt',
             'app_settings/settings.xml', 'app_settings/settings_plus.xml', 'character/avatar_lad.xml',
-            'skins/default/xui/ja/strings.xml', 'llplugin/media_plugin_cef.dll', 'llplugin/dullahan_host.exe',
-            'llplugin/libcef.dll', 'llplugin/locales/ja.pak', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll',
+            'skins/default/xui/ja/strings.xml', 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll',
             'vcruntime140_1.dll')   # msvcp140_1.dll: charis-onnxruntime.dll (the motion helper's) imports it
 REQUIRED_PREFIXES = ('app_settings/shaders/', 'app_settings/plus/', 'fonts/')
 # Build intermediates, debug files, scripts, per-user data (settings, logs, caches),
@@ -274,6 +281,8 @@ def verify_zip(out, prefix, expected, must_have):
         problems.append('%d files, expected %d' % (len(names), expected))
     have = set(n[len(prefix) + 1:] for n in names)
     problems += ['not in the zip: %s' % m for m in must_have if m not in have]
+    if any(n.startswith(prefix + '/' + MEDIA_PACK_DIR) for n in names):
+        problems.append('%s in the zip (it belongs to the media packs)' % MEDIA_PACK_DIR)
     if any(n.startswith(prefix + '/LICENSES/') for n in names):
         problems.append('LICENSES/ (upper case) in the zip')
     if problems:
@@ -336,7 +345,17 @@ def make(a):
         say('Charis Viewer %s (%s): symbols zip only' % (shown, stamp['commit'][:10]))
         return 0
 
+    problems = pack_table_problems(SOURCE)
+    if problems and not a.allow_unpublished_media_packs:
+        raise Stop('the zip has no llplugin/ (media packs), but kPackTable of the viewer does not name published packs: %s '
+                   '(make-media-pack.py, upload, fill in the table; --allow-unpublished-media-packs for a test build)'
+                   % '; '.join(problems[:6]))
+    if problems:
+        warn('no published media packs in kPackTable: this zip has no browser and no media player (%s)' % problems[0])
     files = read_file_list(output, exe)
+    if not any(media_pack_kind(f) for f in files):
+        raise Stop('the list of the packaging step names nothing under %s (the packs would be empty)' % MEDIA_PACK_DIR)
+    files = {f for f in files if not media_pack_kind(f)}
     has_bundle = add_bundle(files, output, exe, a.allow_no_bundle)
     helpers = helper_items(files, a.helpers and os.path.abspath(a.helpers), a.allow_no_helpers)
     extra = split_licenses(files, output) + helpers
@@ -359,7 +378,7 @@ def make(a):
             f.write(readme_text(exe_name, version, shown, stamp))
         write_zip(zip_path, name, items + [(readme, README_NAME)])
     must_have = [README_NAME, exe_name, 'slplugin.exe', 'licenses.txt', 'licenses-charis.txt',
-                 'licenses/vlc.txt', 'llplugin/dullahan_host.exe'] + ([BUNDLE_FILES[0]] if has_bundle else []) \
+                 'licenses/vlc.txt'] + ([BUNDLE_FILES[0]] if has_bundle else []) \
         + [n for _, n in helpers]
     verify_zip(zip_path, name, len(items) + 1, must_have)
 
@@ -383,6 +402,7 @@ def main():
     ap.add_argument('--allow-no-bundle', action='store_true')
     ap.add_argument('--helpers')
     ap.add_argument('--allow-no-helpers', action='store_true')
+    ap.add_argument('--allow-unpublished-media-packs', action='store_true')
     ap.add_argument('--symbols', action='store_true')
     ap.add_argument('--symbols-only', action='store_true')
     a = ap.parse_args()

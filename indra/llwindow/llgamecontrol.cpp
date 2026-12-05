@@ -3472,7 +3472,8 @@ bool LLGameControl::isInitialized()
 void LLGameControl::init(const std::string& gamecontrollerdb_path,
     LoadSettingsFn loadSettings,
     SaveSettingsFn saveSettings,
-    std::function<void()> updateUI)
+    std::function<void()> updateUI,
+    std::function<void(const char*)> mark) // <plus> startup trace (research/414 G) </plus>
 {
     if (g_gameControl)
         return;
@@ -3486,8 +3487,10 @@ void LLGameControl::init(const std::string& gamecontrollerdb_path,
     {
         // This error is critical, we stop working with SDL and return
         LL_WARNS("SDL3") << "Error initializing GameController subsystems : " << SDL_GetError() << LL_ENDL;
+        if (mark) mark("LLGameControl::init: SDL_InitSubSystem failed"); // <plus> startup trace (research/414 G) </plus>
         return;
     }
+    if (mark) mark("LLGameControl::init: SDL_InitSubSystem done"); // <plus> startup trace (research/414 G) </plus>
 
     // The inability to read this file is not critical, we can continue working
     if (!LLFile::isfile(gamecontrollerdb_path.c_str()))
@@ -3507,6 +3510,8 @@ void LLGameControl::init(const std::string& gamecontrollerdb_path,
         }
     }
 
+    if (mark) mark("LLGameControl::init: gamepad mappings done"); // <plus> startup trace (research/414 G) </plus>
+
     g_gameControl = LLGameControl::getInstance();
 
     s_loadSettings = loadSettings;
@@ -3514,6 +3519,7 @@ void LLGameControl::init(const std::string& gamecontrollerdb_path,
     s_updateUI = updateUI;
 
     loadFromSettings();
+    if (mark) mark("LLGameControl::init: loadFromSettings done"); // <plus> startup trace (research/414 G) </plus>
 }
 
 // static

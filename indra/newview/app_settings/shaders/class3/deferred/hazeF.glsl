@@ -45,6 +45,7 @@ uniform vec4 waterPlane;
 uniform int cube_snapshot;
 
 uniform float sky_hdr_scale;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s29): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 void main()
 {
@@ -89,6 +90,7 @@ void main()
         alpha = atten.r;
         color = srgb_to_linear(additive*2.0);
         color *= sky_hdr_scale;
+        color *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s29): the haze is the sky's light: the main light's factor, on the linear light </plus>
     }
     else
     {

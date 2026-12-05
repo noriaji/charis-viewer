@@ -111,6 +111,9 @@ namespace plus::detach
         // every resize (and the corners' outside no longer takes the mouse).
         // Main thread; nothing when unchanged (cheap: call it every idle).
         static void setCornerRadius(S32 pixels);
+        // Counts the times Windows may have lost what the detached windows show (a window shown again, the display or
+        // the compositor changed): a window that sees it changed draws and shows its picture again (research/427).
+        static U32 redrawSerial();
 
         // Sets the <plus> hooks of llwindowwin32.cpp (which windows are these,
         // where the IME's windows go). Once, before the main window exists.

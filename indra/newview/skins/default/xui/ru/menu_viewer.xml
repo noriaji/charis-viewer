@@ -144,7 +144,6 @@
 			<menu_item_call label="Звук (L$[COST])..." name="Upload Sound"/>
 			<menu_item_call label="Анимация (L$[COST])..." name="Upload Animation"/>
 			<menu_item_call label="Модель..." name="Upload Model"/>
-			<menu_item_call label="Все сразу (L$[COST] за файл)..." name="Bulk Upload"/>
 		</menu>
 		<menu_item_call label="Отменить" name="Undo"/>
 		<menu_item_call label="Вернуть" name="Redo"/>

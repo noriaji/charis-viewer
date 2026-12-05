@@ -113,6 +113,66 @@
 <map><key>value</key><string>3</string><key>label_en</key><string>Floor and water</string><key>label_ja</key><string>床と水面</string></map>
 </array>
 </map>
+<!-- Ocean swell is not public yet (research/402). To bring it back, remove this comment. (うねりは未公開。戻す時はコメントを外す)
+<map>
+<key>setting</key><string>PlusSeaSwell</string>
+<key>kind</key><string>check</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>1</integer>
+<key>label_en</key><string>Ocean Swell</string>
+<key>label_ja</key><string>沖のうねり</string>
+<key>tip_en</key><string>Long, slow waves roll over the water, on top of the water's own ripples. Costs about 22 MB of video memory and a little drawing time on large water. Turning it on or off remakes the water's shader (a pause).</string>
+<key>tip_ja</key><string>水面に、水自身の細かい波の上から、長くゆっくりしたうねりが寄せては返します。ビデオメモリを約 22 MB 使い、広い水面では描画も少し重くなります。切り替えると水のシェーダーを作り直します（少し止まります）。</string>
+<key>keywords_en</key><string>ocean swell sea waves rolling water surface whitecaps</string>
+<key>keywords_ja</key><string>うねり 沖 海 波 水面 白波 大波</string>
+</map>
+<map>
+<key>setting</key><string>PlusSeaSwellStrength</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>needs</key><string>PlusSeaSwell</string>
+<key>label_en</key><string>Swell Strength</string>
+<key>label_ja</key><string>うねりの強さ</string>
+<key>tip_en</key><string>How steep the swell is. 0.7 is a calm sea, 1 a livelier one. A water set quiet in its environment gets a quiet swell. More strength brings more whitecaps too.</string>
+<key>tip_ja</key><string>うねりの傾きの強さです。0.7 は穏やかな海、1 でやや荒れた海になります。環境の水設定が穏やかなら、うねりも穏やかになります。強くすると白波も増えます。</string>
+<key>keywords_en</key><string>ocean swell strength height steep waves</string>
+<key>keywords_ja</key><string>うねり 強さ 高さ 波 荒れ</string>
+<key>min</key><real>0</real><key>max</key><real>2</real><key>step</key><real>0.05</real><key>digits</key><integer>2</integer>
+</map>
+<map>
+<key>setting</key><string>PlusSeaSwellScale</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>needs</key><string>PlusSeaSwell</string>
+<key>label_en</key><string>Wave Size (x)</string>
+<key>label_ja</key><string>波の大きさ（倍）</string>
+<key>tip_en</key><string>How long the swell's waves are, as a multiple (the bigger, the slower they roll). 1 is waves up to 256 m long.</string>
+<key>tip_ja</key><string>うねりの波の長さを倍率で決めます（大きいほどゆっくり寄せます）。1 で最大 256 m の波です。</string>
+<key>keywords_en</key><string>ocean swell size wavelength scale big small waves</string>
+<key>keywords_ja</key><string>うねり 大きさ 波長 大波 小波</string>
+<key>min</key><real>0.5</real><key>max</key><real>2</real><key>step</key><real>0.05</real><key>digits</key><integer>2</integer>
+</map>
+<map>
+<key>setting</key><string>PlusSeaWhitecaps</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>needs</key><string>PlusSeaSwell</string>
+<key>label_en</key><string>Whitecaps</string>
+<key>label_ja</key><string>白波</string>
+<key>tip_en</key><string>How much white shows where the swell's crests break. 0 shows none. Not shown with the transparent water off.</string>
+<key>tip_ja</key><string>うねりの波頭が砕けて白く見える量です。0 で白波なし。透明な水を切っている時は出ません。</string>
+<key>keywords_en</key><string>ocean swell whitecaps foam white crest breaking</string>
+<key>keywords_ja</key><string>うねり 白波 泡 波頭 砕ける</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>2</integer>
+</map>
+-->
 <map>
 <key>setting</key><string>PlusSplash</string>
 <key>kind</key><string>combo</string>
@@ -193,6 +253,32 @@
 <key>label_ja</key><string>水たまりの量（%）</string>
 <key>tip_en</key><string>How much of the ground is covered by puddles.</string>
 <key>tip_ja</key><string>地面に水たまりができる広さの割合です。</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<map>
+<key>setting</key><string>PlusWetPuddleReflect</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Puddle Reflection (%)</string>
+<key>label_ja</key><string>水たまりの映り込み（%）</string>
+<key>tip_en</key><string>How clearly puddles mirror their surroundings.</string>
+<key>tip_ja</key><string>水たまりが周りをどれだけはっきり映すかです。</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<map>
+<key>setting</key><string>PlusWetPuddleWobble</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Puddle Wobble (%)</string>
+<key>label_ja</key><string>水面の揺れ（%）</string>
+<key>tip_en</key><string>How much the puddle surface wobbles; what it mirrors wobbles too.</string>
+<key>tip_ja</key><string>水たまりの水面の揺れの強さです。映っている物も一緒に揺れます。</string>
 <key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
 <key>scale</key><real>100</real>
 </map>
@@ -354,6 +440,52 @@
 <key>scale</key><real>100</real>
 </map>
 <map>
+<key>setting</key><string>PlusSnowGlint</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Snow Glitter (%)</string>
+<key>label_ja</key><string>雪のきらめき（%）</string>
+<key>tip_en</key><string>How strongly the snow glints: small, sharp, white points that flash where the light, a grain of the snow and your eye line up, and change as you walk or turn the camera. They are light added to the picture (the sun's, or the moon's), so none appear in shadow (while shadows are on), at night without the moon, or at a grazing view. 0% turns them off; 100% is the default. No effect without snow lying.</string>
+<key>tip_ja</key><string>雪が光る強さです。光と雪の粒と目の向きが揃った所だけが、小さく鋭い白い点としてきらりと光り、歩いたりカメラを回したりすると入れ替わります。太陽（夜は月）の光を足して作るので、影の中（影の表示がオンの時）や月のない夜、地面すれすれの角度では光りません。0% でオフ、100% が標準です。雪が積もっていない間は効きません。</string>
+<key>keywords_en</key><string>snow glitter glint sparkle sparkling winter</string>
+<key>keywords_ja</key><string>雪 きらめき キラキラ 輝き 光る 冬</string>
+<key>min</key><real>0</real><key>max</key><real>2</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<map>
+<key>setting</key><string>PlusSnowGlintDensity</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Glitter Density (%)</string>
+<key>label_ja</key><string>きらめきの細かさ（%）</string>
+<key>tip_en</key><string>How many glints the snow has. Higher is finer and more numerous (200% is twice as many), lower is sparser (50% is half as many); the points themselves stay about a pixel across. 100% is the default. No effect while Snow Glitter is 0%.</string>
+<key>tip_ja</key><string>雪のきらめきの数です。大きくするほど細かくたくさん、小さくするほどまばらになります（200% で 2 倍、50% で半分）。点そのものの大きさは約 1 画素のままです。100% が標準です。「雪のきらめき」が 0% の間は効きません。</string>
+<key>keywords_en</key><string>snow glitter glint sparkle density fine winter</string>
+<key>keywords_ja</key><string>雪 きらめき 細かさ 密度 数 冬</string>
+<key>min</key><real>0.5</real><key>max</key><real>2</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<!-- Snow height (the snow with a real height, research/403) is not public yet. To bring it back, remove this comment. (立体雪は未公開。戻す時はコメントを外す)
+<map>
+<key>setting</key><string>PlusSnowHeight</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Snow Height (m)</string>
+<key>label_ja</key><string>雪の積もる高さ（m）</string>
+<key>tip_en</key><string>How high the lying snow piles up, in metres: a layer of snow really lies about that high around you, on the ground (on roofs and floors wider than about 40 cm too, with the setting PlusSnowOnObjects), higher or lower from place to place (within about 26 m; further off the snow is painted on). 0 stops the layer (the painted snow stays). Needs snow lying (Snow Cover, or falling snow with Let Snow Settle on).</string>
+<key>tip_ja</key><string>積もった雪の高さ（m）です。カメラの周り（約 26 m）の地面の上に（設定 PlusSnowOnObjects がオンの時は、幅が約 40 cm 以上の屋根・床の上にも）、雪の層が実際におおよそこの高さに積もります（場所によって上下します。その先は塗った雪）。0 にすると雪の層は止まり、塗った雪だけが残ります。雪が積もっている間だけ効きます（積雪の量、または「雪を積もらせる」がオンで雪が降っている間）。</string>
+<key>keywords_en</key><string>snow height thick deep pile footprints winter</string>
+<key>keywords_ja</key><string>雪 高さ 厚み 積もる 深さ 足跡 冬</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>2</integer>
+</map>
+-->
+<map>
 <key>setting</key><string>PlusWeatherAllowParcel</string>
 <key>kind</key><string>check</string>
 <key>tab</key><string>light</string>
@@ -380,6 +512,69 @@
 <key>tip_ja</key><string>今使っている空・デイサイクルに保存された天気（「天気」タブ）の雨・雪・風を使います。デイサイクルの時刻に合わせて変わります。天気の入っていない空には何もしません。区画の天候より優先され、上の「雨を降らせる」「雪を降らせる」が両方「なし」の時だけ効きます。区画・リージョン・スクリプトの環境に付いてきた天気は（それを写した物も）、「区画の天候を受け取る」がオンの時だけ使います。</string>
 <key>keywords_en</key><string>sky weather day cycle saved rain snow wind eep</string>
 <key>keywords_ja</key><string>空 天気 天候 デイサイクル 保存 雨 雪 風</string>
+</map>
+<map>
+<key>setting</key><string>PlusLightning</string>
+<key>kind</key><string>combo</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Lightning</string>
+<key>label_ja</key><string>雷</string>
+<key>tip_en</key><string>Lightning flashes the sky while it rains (rain or downpour, from the settings, a parcel or the sky): in Standard about every 90 s in rain and every 25 s in a downpour (Distant is rarer, Fierce more often). Each viewer sees its own, at random. None while the world is frozen. While the photo screen or the poser is open it comes only when "Lightning in the Photo Screen and the Poser" is on.</string>
+<key>tip_ja</key><string>雨が降っている間（雨・大雨。設定・区画・空のどれでも）、空に稲光が走ります。「標準」では雨で約 90 秒に 1 回、大雨で約 25 秒に 1 回（「遠雷だけ」はもっと少なく、「激しい」はもっと多く）。見える稲光は人ごとにランダムです。世界を止めている間は出ません。撮影画面・ポーザー中は「撮影画面・ポーザー中も雷を出す」がオンの時だけ出ます。</string>
+<key>keywords_en</key><string>lightning thunder storm flash thunderstorm</string>
+<key>keywords_ja</key><string>雷 稲光 落雷 雷雨 嵐 稲妻</string>
+<key>options</key><array>
+<map><key>value</key><string>0</string><key>label_en</key><string>Off</string><key>label_ja</key><string>なし</string></map>
+<map><key>value</key><string>1</string><key>label_en</key><string>Distant</string><key>label_ja</key><string>遠雷だけ</string></map>
+<map><key>value</key><string>2</string><key>label_en</key><string>Standard</string><key>label_ja</key><string>標準</string></map>
+<map><key>value</key><string>3</string><key>label_en</key><string>Fierce</string><key>label_ja</key><string>激しい</string></map>
+</array>
+</map>
+<map>
+<key>setting</key><string>PlusLightningFlash</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Lightning Flash Strength (%)</string>
+<key>label_ja</key><string>稲光の強さ（%）</string>
+<key>tip_en</key><string>How bright the flash of a lightning stroke is on the sky and the clouds (and a little on the ground). 0% makes no flash. It is capped, and weaker by day. While the photo screen or the poser is open it comes only when "Lightning in the Photo Screen and the Poser" is on.</string>
+<key>tip_ja</key><string>落雷の稲光が、空と雲（と、少しだけ地面）をどれだけ明るくするかです。0% で稲光なし。上限があり、昼は控えめになります。撮影画面・ポーザー中は「撮影画面・ポーザー中も雷を出す」がオンの時だけ出ます。</string>
+<key>keywords_en</key><string>lightning flash bright strobe photosensitive</string>
+<key>keywords_ja</key><string>雷 稲光 明るさ 光過敏 明滅</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<map>
+<key>setting</key><string>PlusLightningVolume</string>
+<key>kind</key><string>slider</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>label_en</key><string>Thunder Volume (%)</string>
+<key>label_ja</key><string>雷鳴の音量（%）</string>
+<key>tip_en</key><string>How loud the thunder is (made by the viewer, not recorded). It arrives after the flash, later the farther the stroke (about 3 s per kilometre), from the direction of the stroke, and is duller and quieter indoors and under water. It follows the ambient volume and the mute settings. 0% makes no thunder.</string>
+<key>tip_ja</key><string>雷鳴の大きさです（録音ではなくビューワが作ります）。稲光のあとに、落雷が遠いほど遅れて（1 km で約 3 秒）、落雷の方向から聞こえます。屋内では籠もって小さく、水中ではさらに籠もります。環境音の音量とミュートに従います。0% で雷鳴なし。</string>
+<key>keywords_en</key><string>thunder sound volume lightning storm</string>
+<key>keywords_ja</key><string>雷鳴 雷 音量 ゴロゴロ 嵐</string>
+<key>min</key><real>0</real><key>max</key><real>1</real><key>step</key><real>0.05</real><key>digits</key><integer>0</integer>
+<key>scale</key><real>100</real>
+</map>
+<map>
+<key>setting</key><string>PlusLightningInPhoto</string>
+<key>kind</key><string>check</string>
+<key>tab</key><string>light</string>
+<key>detail</key><boolean>0</boolean>
+<key>rebuild</key><integer>0</integer>
+<key>look</key><integer>0</integer>
+<key>label_en</key><string>Lightning in the Photo Screen and the Poser</string>
+<key>label_ja</key><string>撮影画面・ポーザー中も雷を出す</string>
+<key>tip_en</key><string>Lets the lightning flash while the photo screen or the poser is open (the photo tools window alone does not stop it). Off: it does not, so that a flash does not spoil a shot being set up.</string>
+<key>tip_ja</key><string>撮影画面やポーザーを開いている間も稲光を出します（撮影ツールの窓を開いているだけでは止まりません）。オフの時は出ません（構図を決めている最中に光らないように）。</string>
+<key>keywords_en</key><string>lightning photo mode poser flash</string>
+<key>keywords_ja</key><string>雷 撮影 ポーザー 稲光</string>
 </map>
 <map>
 <key>heading</key><string>air</string>

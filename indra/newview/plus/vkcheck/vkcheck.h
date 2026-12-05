@@ -47,6 +47,10 @@ namespace vkcheck
     // on GL): the Vulkan backend makes the same draws in this process. True
     // when it did (gbps: GB/s as gpu_benchmark reports it, -1 when it could
     // not run, as gpu_benchmark's failures); false: no Vulkan backend.
+    // research/413: with PlusGPUBenchmarkReuse on, a start does not measure when the saved result (PlusGPUBenchmarkKey:
+    // benchmark version, GPU, ids, driver; PlusGPUBenchmarkConfirmed >= 2 agreeing measurements; PlusGPUBenchmarkAt,
+    // not older than 60 days) is still good and the start is not after trouble (RenderInitError, ProbeHardwareOnStartup,
+    // safe mode); it uses the saved raw result, scaled as below.
     // research/117 9.6, 9.7: a raw result within 8 % of the same GPU's last
     // one keeps the higher of the two (PlusGPUBenchmarkGPU, PlusGPUBenchmarkGBps:
     // raw), so the class does not change from start to start around a class

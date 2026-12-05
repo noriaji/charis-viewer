@@ -37,6 +37,7 @@
 #include "llenvironment.h"
 #include "llviewercontrol.h"
 #include "pipeline.h"
+#include "plus/physlight/physlightui.h" // <plus> physlight (research/416) </plus>
 
 //=========================================================================
 namespace
@@ -120,6 +121,8 @@ bool LLFloaterEnvironmentAdjust::postBuild()
     getChild<LLTextureCtrl>(FIELD_WATER_NORMAL_MAP)->setCommitCallback([this](LLUICtrl *, const LLSD &) { onWaterMapChanged(); });
 
     getChild<LLUICtrl>(FIELD_REFLECTION_PROBE_AMBIANCE)->setCommitCallback([this](LLUICtrl*, const LLSD&) { onReflectionProbeAmbianceChanged(); });
+
+    plus::physlight::ui::bind(*this, [this]() { return mLiveSky; }); // <plus> physlight (research/416): the illuminance controls </plus>
 
     refresh();
     return true;
@@ -208,6 +211,8 @@ void LLFloaterEnvironmentAdjust::refresh()
     getChild<LLVirtualTrackball>(FIELD_SKY_MOON_ROTATION)->setRotation(quat);
 
     updateGammaLabel();
+
+    plus::physlight::ui::refresh(*this, mLiveSky); // <plus> physlight (research/416) </plus>
 }
 
 

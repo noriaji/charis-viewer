@@ -48,6 +48,10 @@ uniform int classic_mode;
 
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 float calcLegacyDistanceAttenuation(float distance, float falloff);
+vec2 calcDistanceAttenuation(float distance, float falloff, float reach_m); // <plus> physlight (research/417) </plus>
+vec3 capPhysicalLight(vec3 light_value); // <plus> physlight (research/417) </plus>
+float physicalLightGain(float legacy_gain); // <plus> physlight (research/417) </plus>
+uniform float physical_light; // <plus> physlight (research/417) </plus>
 vec4 getNorm(vec2 screenpos);
 vec4 getPosition(vec2 pos_screen);
 vec2 getScreenXY(vec4 clip);
@@ -66,6 +70,12 @@ void pbrPunctual(vec3 diffuseColor, vec3 specularColor,
                     out vec3 spec);
 
 GBufferInfo getGBuffer(vec2 screenpos);
+
+// <plus> plus/pointshadow (research/188): the shadow program (pointShadowUtilF.glsl is linked with it)
+#ifdef PLUS_POINT_SHADOW
+float plusPointShadow(vec3 pos, vec3 n, vec3 lv, float lightDist);
+#endif
+// </plus>
 
 void main()
 {
@@ -90,7 +100,7 @@ void main()
         discard;
     }
     float dist = lightDist / size;
-    float dist_atten = calcLegacyDistanceAttenuation(dist, falloff);
+    vec2 dist_atten_2 = calcDistanceAttenuation(dist, falloff, size); float dist_atten = dist_atten_2.x; // <plus> physlight (research/417): x the window (legacy attenuation when not physical), y the inverse square (1) </plus>
 
     if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_PBR))
     {
@@ -106,7 +116,7 @@ void main()
 
         vec3 specularColor = mix(f0, baseColor.rgb, metallic);
 
-        vec3 intensity = dist_atten * color * 3.25; // Legacy attenuation, magic number to balance with legacy materials
+        vec3 intensity = dist_atten * color * physicalLightGain(3.25) * dist_atten_2.y; // Legacy attenuation, magic number to balance with legacy materials // <plus> physlight (research/417) </plus>
 
         float nl = 0;
         vec3 diffPunc = vec3(0);
@@ -125,13 +135,13 @@ void main()
         diffuse = srgb_to_linear(diffuse);
         spec.rgb = srgb_to_linear(spec.rgb);
 
-        float lit = nl * dist_atten;
+        float lit = nl * dist_atten * dist_atten_2.y; // <plus> physlight (research/417) </plus>
 
         final_color = color.rgb*lit*diffuse;
 
         if (spec.a > 0.0)
         {
-            lit = min(nl*6.0, 1.0) * dist_atten;
+            lit = min(nl*6.0, 1.0) * dist_atten * dist_atten_2.y; // <plus> physlight (research/417) </plus>
 
             float sa = nh;
             float fres = pow(1 - vh, 5) * 0.4+0.5;
@@ -150,8 +160,14 @@ void main()
             discard;
         }
     }
+    // <plus> plus/pointshadow (research/188)
+#ifdef PLUS_POINT_SHADOW
+    final_color *= plusPointShadow(pos, n, lv, lightDist);
+#endif
+    // </plus>
+    final_color = capPhysicalLight(final_color); // <plus> physlight (research/417): held under physical units (RGBA16F), as it was when not </plus>
     float final_scale = 1.0;
-    if (classic_mode > 0)
+    if (classic_mode > 0 && physical_light < 0.5) // <plus> physlight (research/417) </plus>
         final_scale = 0.9;
     frag_color.rgb = max(final_color * final_scale, vec3(0));
     frag_color.a = 0.0;

@@ -27,6 +27,8 @@
 #include "plus/derez/derez.h"
 #include "plus/objectfx/objectfx_palette.h"
 #include "plus/plus.h"
+#include "plus/physlight/physlight.h" // <plus> physlight (research/416 s32) </plus>
+#include "llenvironment.h"
 
 #include "llagent.h"
 #include "llapp.h"
@@ -660,7 +662,10 @@ namespace plus::derez
                                                                 : llclamp(index, 0, PALETTE_SIZE - 1), custom);
             const LLColor3 linear = linearColor3(srgb);
             const F32 brightest = llmax(linear.mV[VRED], linear.mV[VGREEN], linear.mV[VBLUE]);
-            const F32 strength = plus::isNoPost() ? GLOW_NO_POST : GLOW_SCREEN / plus::effectiveExposure();
+            // physlight (research/416 s32): the G-buffer's emission is times the main light's factor later (softenLightF.glsl), so it is divided out here: the glow stays what it is on the screen
+            // (gDeferredDerezProgram is not in finalizeShaderList, so no plus_light_factors uniform reaches it: the C++ side does it)
+            const F32 strength = plus::isNoPost() ? GLOW_NO_POST
+                                                  : GLOW_SCREEN / (plus::effectiveExposure() * (F32)plus::physlight::lightFactor(LLEnvironment::instance().getIsSunUp()));
             return linear * (strength / brightest);
         }
 

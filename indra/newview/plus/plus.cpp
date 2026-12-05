@@ -27,6 +27,7 @@
 #include "plus.h"
 
 #include "plus/photomode/phototools.h"
+#include "plus/physlight/physlight.h"
 #include "plus/loginfast/loginfast.h"
 #include "plus/rlv/rlvhooks.h"
 
@@ -222,6 +223,10 @@ namespace
         "PlusDetachButtonAll",          // 2026-10-23: the detach button follows PlusDetachAutoOnDrag
         "PlusTranslateDrawMinDraws",    // 2026-10-27: the translation thread retired (research/207 T1)
         "PlusTranslateDrawDownPercent",
+        "PlusOcean",                    // 2026-11-22 (sea-swell): plus/ocean removed; the new swell is PlusSea*
+        "PlusOceanFoamSkip",
+        "PlusOceanSkipDryField",
+        "PlusOceanMinArea",
     };
 
     void retireOldSettings(const std::set<std::string>& ours)
@@ -263,7 +268,6 @@ namespace
         "PlusGazeDiag",                 // 2026-10-22 (fix-plus3): Persist 0
         "PlusAOLogTiming",
         "PlusSelfFirstLog",
-        "PlusOcean",                    // 2026-10-31 (ocean-retire): retired, out of the UI and the levels
     };
 
     void resetUnsavedSwitches(const std::set<std::string>& ours)
@@ -1028,7 +1032,8 @@ namespace plus
     {
         static LLCachedControl<F32> exposure(gSavedSettings, "RenderExposure", 1.f);
         // NaN would pass llclamp() into every pass that adds light.
-        return (isNoPost() || !llfinite((F32)exposure)) ? 1.f : llclamp((F32)exposure, 0.5f, 4.f);
+        // physlight (research/416): times the ratio that brings the sky's lights back (1 when not in use; the tone mapping applies the same)
+        return (isNoPost() || !llfinite((F32)exposure)) ? 1.f : llclamp((F32)exposure, 0.5f, 4.f) * (F32)physlight::exposureRatio();
     }
 
     F32 exposureScaleForPasses()
@@ -1079,7 +1084,8 @@ namespace plus
     LLColor3 skyAmbient(const LLSettingsSky* sky, bool classic)
     {
         const LLColor4 ambient = sky->getTotalAmbient();
-        return classic ? LLColor3(ambient.mV[VRED], ambient.mV[VGREEN], ambient.mV[VBLUE]) : linearColor3(ambient);
+        // physlight (research/416): the world is lit by the ambient colour times its factor (1 when not in use), and so is a feature's
+        return (classic ? LLColor3(ambient.mV[VRED], ambient.mV[VGREEN], ambient.mV[VBLUE]) : linearColor3(ambient)) * (F32)physlight::ambientFactor();
     }
 
     F32 luminance(const LLColor3& color)

@@ -192,6 +192,12 @@ namespace plus::photomode
     void compareEnd();
     bool comparing(); // between the two
 
+    // --- A setting put back -------------------------------------------------------
+    // A value in use and the saved value under it, remembered together, put back as they were: the saved value, and
+    // the value in use as an unsaved one over it when it was not the saved one. Nothing when there is no such
+    // setting. The compare's end and the reset here; plus::presets::UserSettingsKept (research/432).
+    void putBackSetting(const std::string& key, const LLSD& value, const LLSD& saved);
+
     // --- Pins (the favourites of the home tab) ---------------------------------
     bool                     isPinned(const std::string& id);
     std::set<std::string>    pinnedIds(); // every pin at once (for many rows: the setting read one time)

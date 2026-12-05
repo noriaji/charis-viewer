@@ -29,6 +29,7 @@ uniform vec4 waterPlane;
 uniform vec4 waterFogColor;
 uniform float waterFogDensity;
 uniform float waterFogKS;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s30): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 vec3 srgb_to_linear(vec3 col);
 vec3 linear_to_srgb(vec3 col);
@@ -70,7 +71,9 @@ vec4 getWaterFogViewNoClip(vec3 pos)
 
     float D = pow(0.98, l*kd);
 
-    return vec4(srgb_to_linear(kc.rgb)*L, D);
+    // <plus> physlight (research/416 s30): the water's fog colour is a constant (not a light that the factors went into): the haze is lit as the sky is, by the main light's factor, on the linear light
+    return vec4(srgb_to_linear(kc.rgb)*L*(1.0 + plus_light_factors.y), D);
+    // </plus>
 }
 
 vec4 getWaterFogView(vec3 pos)

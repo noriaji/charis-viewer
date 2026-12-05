@@ -178,6 +178,16 @@
         <map><key>label</key><string>on</string><key>settings</key><map><key>RenderAvatarCloth</key><integer>1</integer></map></map>
       </array>
     </map>
+    <map>
+      <key>name</key><string>sea_swell</string>
+      <key>tier</key><integer>1</integer>
+      <key>adjacent</key><boolean>0</boolean>
+      <key>values</key>
+      <array>
+        <map><key>label</key><string>off</string><key>settings</key><map><key>PlusSeaSwell</key><integer>0</integer></map></map>
+        <map><key>label</key><string>on</string><key>settings</key><map><key>PlusSeaSwell</key><integer>1</integer></map></map>
+      </array>
+    </map>
   </array>
 </map>
 </llsd>

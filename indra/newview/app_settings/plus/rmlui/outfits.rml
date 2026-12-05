@@ -1,0 +1,73 @@
+<rml>
+<!-- The outfits window (plus/outfits/outfitsrml.cpp, research/398). Its words are "[[name]]": the <string>s of
+     floater_plus_outfits_rml.xml (en, ja). The contract with the C++ (ids): tab_mine / tab_worn (buttons), panel_mine / panel_worn
+     (the two pages), filter (text field, SearchBox: filter_hint, filter_clear), opt_* (the option buttons), tree (the rows of
+     My Outfits, made by the C++ as RML: .of-folder / .of-outfit / .of-item rows with the attributes rid, rkind, routfit),
+     act_* (the buttons under the tree), worn_list (RmlList), worn_* (the buttons of the Worn page). -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+    <style>
+        .of { position: relative; width: 100%; height: 100%; font-size: var(--font-small); }
+        .of .hidden { display: none; }
+        .of-panel { display: flex; flex-direction: column; box-sizing: border-box; }
+        .of-row-top { flex: none; display: flex; flex-direction: row; height: 22dp; margin-bottom: 4dp; }
+        .of-row-top .ps-search { flex: 1; }
+        .of-opts { flex: none; display: flex; flex-direction: row; height: 20dp; margin-bottom: 4dp; }
+        .of-opts button { flex: 1; height: 20dp; line-height: 18dp; padding: 0 2dp; margin-right: 2dp; font-size: var(--font-small); }
+        .of-box { flex: 1; margin-bottom: 4dp; }
+        .of-acts { flex: none; display: flex; flex-direction: row; height: 24dp; }
+        .of-acts button { height: 24dp; line-height: 22dp; margin-right: 4dp; padding: 0 2dp; }
+        .of-arrow { display: inline-block; width: 10dp; color: var(--text-hint); }
+        .of-folder { color: var(--text-white); }
+        .of-outfit.of-fav, .of-item.of-fav { color: var(--accent-line); }
+        .of-outfit.of-worn, .of-item.of-worn { font-weight: bold; color: var(--accent-line); }
+        .of-item { color: var(--text-label); }
+    </style>
+</head>
+<body class="bare">
+    <div class="of">
+        <div class="rd-tabs">
+            <button id="tab_mine" class="rd-tab active">[[tab_mine]]</button>
+            <button id="tab_worn" class="rd-tab">[[tab_worn]]</button>
+        </div>
+        <div id="panel_mine" class="rd-panel of-panel">
+            <div class="of-row-top">
+                <div class="ps-search">
+                    <input type="text" class="text" id="filter" maxlength="256" ime-blur="keep" select-on-focus/>
+                    <span class="ps-hint" id="filter_hint">[[filter_hint]]</span>
+                    <button id="filter_clear" class="clear hidden">x</button>
+                </div>
+            </div>
+            <div class="of-opts">
+                <button id="opt_expand">[[opt_expand]]</button>
+                <button id="opt_collapse">[[opt_collapse]]</button>
+                <button id="opt_fav" class="ps-toggle" title="[[tip_opt_fav]]">[[opt_fav]]</button>
+                <button id="opt_folders" class="ps-toggle" title="[[tip_opt_folders]]">[[opt_folders]]</button>
+                <button id="opt_whole" class="ps-toggle" title="[[tip_opt_whole]]">[[opt_whole]]</button>
+            </div>
+            <div class="ps-list-box of-box">
+                <div id="tree" class="ps-list" tabindex="0"></div>
+            </div>
+            <div class="of-acts">
+                <button id="act_wear" disabled="disabled">[[act_wear]]</button>
+                <button id="act_add" disabled="disabled">[[act_add]]</button>
+                <button id="act_takeoff" disabled="disabled">[[act_takeoff]]</button>
+                <button id="act_edit" disabled="disabled">[[act_edit]]</button>
+                <button id="act_menu" disabled="disabled">[[act_menu]]</button>
+            </div>
+        </div>
+        <div id="panel_worn" class="rd-panel of-panel hidden">
+            <div class="ps-list-box of-box">
+                <div id="worn_list" class="ps-list" tabindex="0"></div>
+            </div>
+            <div class="of-acts">
+                <button id="worn_takeoff" disabled="disabled">[[worn_takeoff]]</button>
+                <button id="worn_edit">[[worn_edit]]</button>
+                <button id="worn_save" disabled="disabled">[[worn_save]]</button>
+                <button id="worn_saveas">[[worn_saveas]]</button>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

@@ -15,4 +15,5 @@ list(APPEND plus_SOURCE_FILES
 list(APPEND plus_HEADER_FILES
     plus/rain/overhead.h
     plus/rain/rain.h
+    plus/rain/snowmapjudge.h
     )

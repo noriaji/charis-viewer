@@ -42,6 +42,7 @@ uniform float sun_moon_glow_factor;
 uniform float sky_sunlight_scale;
 uniform float sky_ambient_scale;
 uniform int classic_mode;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s29): x: the ambient light's factor - 1, y: the main light's factor - 1, z: unused; multiplies the LINEAR light (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 float getAmbientClamp() { return 1.0f; }
 
@@ -157,6 +158,11 @@ void calcAtmosphericVarsLinear(vec3 inPositionEye, vec3 norm, vec3 light_dir, ou
         amblit = vec3(dot(amblit, vec3(0.2126, 0.7152, 0.0722)));
         sunlit = srgb_to_linear(sunlit);
     }
+
+    // <plus> physlight (research/416 s29): the sky's lights in their factors, on the linear light (the colours are sRGB: a factor on them would count as its 2.2th power)
+    sunlit *= 1.0 + plus_light_factors.y;
+    amblit *= 1.0 + plus_light_factors.x;
+    // </plus>
 
     // multiply to get similar colors as when the "scaleSoftClip" implementation was doubling color values
     // (allows for mixing of light sources other than sunlight e.g. reflection probes)

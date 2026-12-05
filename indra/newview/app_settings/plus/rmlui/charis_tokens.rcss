@@ -218,7 +218,7 @@ body
     --conv-system-text: #8e98a2;
     /* 22. the names the XUI windows use (colors.xml Ps*; besides PsGround, PsTextWhite ... PsAccent of 0.) */
     --panel-bg: #0f1622;
-    --field-bg: #0c121b;
+    --field-bg: #1d2838;
     --field-border: #343b48;
     --selection-bg: #1a4172;
     --hover-bg: #ffffff0d;
@@ -297,6 +297,12 @@ body
     --tl-handle-radius: 3dp;
     --tl-label-pad: 6dp;
     --tl-dot-radius: 3.5dp;
+    /* 30. the inventory gallery's folder with a picture (plus/invthumbtip: a simple folder around the picture; not in the picture) */
+    --inv-folder-tab: #f0a81a;
+    --inv-folder-body: #fcc738;
+    --inv-folder-front: #ffdb6b;
+    --inv-folder-frame: #ffffffe6;
+    --inv-folder-star: #1a1f2ecc;
     /* fonts (the official sizes nearest to the picture's: research/221 "文字") */
     --font-title: 21.3333dp;
     --font-head: 14.6667dp;

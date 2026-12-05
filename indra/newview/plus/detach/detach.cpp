@@ -97,6 +97,7 @@
 #include "llfocusmgr.h"
 #include "llframetimer.h"
 #include "llkeyboard.h"
+#include "llmediactrl.h"
 #include "llmodaldialog.h"
 #include "llmultifloater.h"
 #include "llnotificationsutil.h"
@@ -115,6 +116,7 @@
 #include "llviewercontrol.h"
 #include "llviewerwindow.h"
 #include "llwindow.h"
+#include "hbxxh.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -124,6 +126,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <vector>
@@ -177,6 +180,16 @@ namespace
         "stats", "scene_load_stats", "performance", "lagmeter", "block_timers",    // statistics, debugging
         "web_content", "search", "destinations", "marketplace",                     // web pages, media
         "upload_model",                                                             // the model's 3D preview
+    };
+    // Floaters that rewrite a texture in place (the same GL name, the same vertices: the change check cannot see it):
+    // a window with one of them (its own, or one on it: a picker) is shown as often as it is drawn, with no change
+    // check (research/427). Not drawn more often for it: that stays DetachedWindow::due()'s (ALWAYS_DRAWN's) alone.
+    // A window with a LLMediaCtrl in it is found by itself (mediaIn()).
+    const char* const NOT_CHECKED[] = {
+        "help_browser", "lsl_guide", "media_browser", "avatar", "avatar_welcome_pack", "event", "buy_currency_html",
+        "tos", "join", "hud", "360capture", "profile", "media_settings", "build",   // web pages, media, texture tabs
+        "upload_image", "upload_anim_bvh", "appearance", "texture_picker", "gltf_material_picker",   // previews
+        "people",                                                                   // its map (LLNetMap) writes its picture into the texture
     };
     // How often updateDetachButtons() goes through the main window's floaters (fix-pipeleak).
     constexpr F32 DETACH_BUTTON_LOOK_SECONDS = 0.25f;
@@ -274,6 +287,26 @@ namespace
     constexpr char SETTING_MAX_FPS[] = "PlusDetachedMaxFps";
     constexpr char SETTING_IDLE_FPS[] = "PlusDetachedIdleFps";
     const LLColor4 TEST_COLOUR(1.f, 0.f, 1.f, 1.f);
+
+    // overlay-change-only (research/427): a window shows a new picture only when what it draws changed.
+    //   LLRHI_DETACH_PRESENT_ALWAYS=1: every drawing is shown (the way before; for comparing and safe mode).
+    //   LLRHI_DETACH_HEARTBEAT_MS=n:   an unchanged window is shown again after n ms (0, the default: never).
+    bool presentAlways()
+    {
+        static const bool always = LLRHI::envSet("LLRHI_DETACH_PRESENT_ALWAYS");
+        return always;
+    }
+
+    F64 heartbeatSeconds()
+    {
+        static const F64 seconds = []()
+        {
+            U64 ms = 0;
+            LLRHI::envNumber("LLRHI_DETACH_HEARTBEAT_MS", 0, 3600000, ms);
+            return (F64)ms / 1000.0;
+        }();
+        return seconds;
+    }
 
     size_t maxWindows()
     {
@@ -495,6 +528,23 @@ namespace
         return !name.empty() && std::any_of(std::begin(names), std::end(names), [&name](const char* listed_name) { return name == listed_name; });
     }
 
+    // A LLMediaCtrl (a web page, media) in the floater or on it (on_top): its texture is rewritten in place, so a window
+    // with one is shown as often as it is drawn (the change check cannot see it). The few media controls that exist
+    // are asked whether the floater (or one on it) is among their ancestors (a tab of a multi-floater counts); the view
+    // trees are not walked down.
+    bool mediaIn(const LLFloater* floater, const std::vector<LLFloater*>& on_top)
+    {
+        for (LLMediaCtrl& media : LLMediaCtrl::instance_snapshot())
+        {
+            if (media.hasAncestor(floater) ||
+                std::any_of(on_top.begin(), on_top.end(), [&media](const LLFloater* other) { return media.hasAncestor(other); }))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Why floater stays in the main window whatever it does (nullptr: it need not).
     const char* keptInMain(LLFloater* floater)
     {
@@ -681,6 +731,9 @@ namespace
         U32 no_window = 0;          // the OS window is still being made
         U32 no_size = 0;
         U32 no_target = 0;          // the render target could not be made
+        U32 unchanged = 0;          // drawn, the same as the last shown: not copied or shown (research/427)
+        U32 forced = 0;             // shown though the drawing did not change: back from hidden, resized, lost on the way,
+                                    // the heartbeat (counted with the changed ones: the first picture, whose digest differs from 0)
     };
 
     // A floater in a window of its own.
@@ -701,6 +754,7 @@ namespace
               mUIRect(floater->calcScreenRect()),
               mOpensAgain(!keepsVisibilityOut(floater)),
               mAlwaysDrawn(listed(ALWAYS_DRAWN, floater->getInstanceName())),
+              mNotChecked(listed(NOT_CHECKED, floater->getInstanceName())),
               mDropNeedsLeaving(dragged),
               mWindow(rect, ll_convert<std::wstring>(WINDOW_TITLE_PREFIX + floater->getTitle()), dragged)
         {
@@ -846,17 +900,26 @@ namespace
             if (!floater || !floater->getVisible())
             {
                 ++mCounts.hidden;
+                mNeedPresent = true;    // shown again when it is back
                 return;
             }
             if (!handle)
             {
                 ++mCounts.no_window;
+                mNeedPresent = true;
                 return;
             }
             if (width <= 0 || height <= 0)
             {
                 ++mCounts.no_size;
+                mNeedPresent = true;
                 return;
+            }
+            const U32 redraw_serial = OsWindow::redrawSerial();
+            if (redraw_serial != mRedrawSeen)
+            {
+                mRedrawSeen = redraw_serial;
+                mNeedPresent = true;    // Windows may have lost what it showed
             }
             const bool resized = !mTarget.isComplete() || mTarget.getWidth() != (U32)width || mTarget.getHeight() != (U32)height;
             const F64 now = LLTimer::getTotalSeconds();
@@ -881,12 +944,26 @@ namespace
                     mTarget.release();  // a half-made target: the next try starts from nothing
                     mTargetRetry.failed();
                     ++mCounts.no_target;
+                    mNeedPresent = true;
                     LL_WARNS_ONCE("Detach") << "No " << width << "x" << height << " target for a detached window" << LL_ENDL;
                     return;
                 }
                 mTargetRetry.succeeded();
             }
 
+            // What the drawing amounts to, for the change check (the main thread draws all of it).
+            // (Made for each drawing: HBXXH64 has no reset, and its one small allocation is nothing against the drawing.)
+            std::optional<HBXXH64> digest;
+            const bool always = presentAlways() || notChecked(floater, on_top);    // a window whose content the digest cannot see
+            if (!always)
+            {
+                digest.emplace();
+                gGL.flush();    // what the main window's UI left is not this window's
+                gGL.setDigest(&*digest);
+                // The vertices carry the last texcoord and colour on from the flush before: not the main window's.
+                gGL.texCoord2f(0.f, 0.f);
+                gGL.color4f(1.f, 1.f, 1.f, 1.f);
+            }
             mTarget.bindTarget();
             {
                 // UI state (as LLViewerWindow::draw() has it), whatever the main window's UI left.
@@ -927,19 +1004,61 @@ namespace
                 gUIProgram.unbind();
             }
             mTarget.flush();
+            gGL.setDigest(nullptr);
 
-            if (LLRHI::sPresentWindow(handle, mTarget.getTexture(), (U32)width, (U32)height))
+            U64 now_digest = 0;
+            bool differs = true;        // from the picture last shown
+            if (!always)
+            {
+                digest->finalize();
+                now_digest = digest->digest();
+                differs = now_digest != mShownDigest;
+            }
+            const F64 beat = heartbeatSeconds();
+            bool forced = resized || mNeedPresent || (beat > 0.0 && (now - mLastShown >= beat || now < mLastShown));
+            if (!differs && !forced && LLRHI::sWindowPictureLost)
+            {
+                forced = LLRHI::sWindowPictureLost(handle);     // takes the renderer's lock: only when it can decide
+            }
+            if (!differs && !forced)
+            {
+                ++mCounts.unchanged;    // no copy, no present: the window keeps showing this picture
+            }
+            else if (LLRHI::sPresentWindow(handle, mTarget.getTexture(), (U32)width, (U32)height))
             {
                 ++mCounts.presented;
+                mCounts.forced += differs ? 0 : 1;
+                mNeedPresent = false;
+                mShownDigest = now_digest;
+                mLastShown = now;
             }
             else
             {
                 ++mCounts.not_presented;
+                mNeedPresent = true;    // again at the next drawing
             }
             if (timing())
             {
                 mCounts.draw_ms += (LLTimer::getTotalSeconds() - now) * 1000.0;
             }
+        }
+
+        // Shown whenever drawn, with no check of what changed: ALWAYS_DRAWN's windows, and the windows with a floater of
+        // NOT_CHECKED or a LLMediaCtrl in them, their own or one on them (research/427).
+        bool notChecked(const LLFloater* floater, const std::vector<LLFloater*>& on_top) const
+        {
+            if (mAlwaysDrawn || mNotChecked)
+            {
+                return true;
+            }
+            for (LLFloater* other : on_top)
+            {
+                if (listed(NOT_CHECKED, other->getInstanceName()) || listed(ALWAYS_DRAWN, other->getInstanceName()))
+                {
+                    return true;
+                }
+            }
+            return mediaIn(floater, on_top);
         }
 
         // Whether the window is drawn this frame (SETTING_IDLE_FPS's rules).
@@ -965,6 +1084,12 @@ namespace
             return fps <= 0.f || now < mLastDrawn || now - mLastDrawn >= 1.0 / fps;   // now < : the clock went back (a guard: monotonic since mono-clock, research/362)
         }
 
+        // The next drawing is shown whatever it is (the window's picture may be gone: research/427).
+        void showAgain()
+        {
+            mNeedPresent = true;
+        }
+
         // LLRHI_DETACH_LOG: one line, then the counts start again.
         void log(std::ostringstream& line)
         {
@@ -974,10 +1099,10 @@ namespace
                  << " at " << mScreenRect.left << "," << mScreenRect.top << " " << mScreenRect.width() << "x"
                  << mScreenRect.height() << " px, UI " << mUIRect << "; presented " << c.presented << ", not presented "
                  << c.not_presented << ", hidden " << c.hidden << ", no window " << c.no_window << ", no size " << c.no_size
-                 << ", no target " << c.no_target << ", throttled " << c.throttled;
+                 << ", no target " << c.no_target << ", throttled " << c.throttled << ", unchanged " << c.unchanged << ", shown without a change " << c.forced;
             if (timing())
             {
-                line << "; CPU ms per frame drawn (UI and hand-over) " << c.draw_ms / llmax(c.presented + c.not_presented, 1u);
+                line << "; CPU ms per frame drawn (UI and hand-over) " << c.draw_ms / llmax(c.presented + c.not_presented + c.unchanged, 1u);
             }
             if (describeTarget())
             {
@@ -1085,6 +1210,8 @@ namespace
         LLRect mUIRect;             // the floater's screen rect at the last follow()
         bool mOpensAgain;           // !keepsVisibilityOut() of its floater
         bool mAlwaysDrawn;          // its floater is one of ALWAYS_DRAWN
+        bool mNotChecked;           // its floater is one of NOT_CHECKED
+        U32 mRedrawSeen = 0;        // OsWindow::redrawSerial() as this window last saw it
         // Taken apart by a drag off the main window: the mouse point was last
         // kept at the main window's edge, so letting go puts it back only
         // once the drag has been off the main window (droppedOnMain()).
@@ -1098,6 +1225,10 @@ namespace
         bool mDragging = false;     // its drag handle has the mouse
         bool mDropArmed = false;    // and letting go now puts it back
         F64 mLastDrawn = 0.0;       // LLTimer::getTotalSeconds() of the last drawing (due())
+        // overlay-change-only (research/427): what the window shows now, in a digest of its drawing.
+        bool mNeedPresent = true;   // show the next drawing whatever it is (new, back from hidden, not shown last time)
+        U64 mShownDigest = 0;       // the digest of the picture last shown (valid when !mNeedPresent)
+        F64 mLastShown = 0.0;       // LLTimer::getTotalSeconds() of that
         bool mWasPointed = false;   // due(): the mouse was on it (or in a drag from it) last frame
         DrawCounts mCounts;
     };
@@ -1288,6 +1419,18 @@ namespace
             LL_PROFILE_ZONE_NAMED_CATEGORY_UI("Detached windows");
             const WalkGuard walking(*this);
             sortFloatersByWindow();
+            // Not walked for a frame or more (minimized: display() does not get here; no Vulkan mapping): the windows show
+            // their pictures again (the OS may have dropped them). The restore of an owned window also comes as WM_SHOWWINDOW.
+            const U32 frame_count = LLFrameTimer::getFrameCount();
+            const bool walked_before = mWalkedFrame + 1 >= frame_count;
+            mWalkedFrame = frame_count;
+            if (!walked_before)
+            {
+                for (const std::unique_ptr<DetachedWindow>& window : mWindows)
+                {
+                    window->showAgain();
+                }
+            }
             for (size_t i = 0; i < mWindows.size(); ++i)
             {
                 mWindows[i]->draw(mapping, mOnWindow[i]);
@@ -1625,7 +1768,11 @@ namespace
                 mDragOut.watched = false;
                 return;
             }
-            if (captor == mDragOut.handle && mDragOut.watched)
+            // The drag of the last idle still going on? Not by the captor alone:
+            // a title bar pressed again since is another drag.
+            const U32 press = plus::floatersnap::pressSerial();
+            const bool same_drag = captor == mDragOut.handle && press == mDragOut.press;
+            if (same_drag && mDragOut.watched)
             {
                 // Up at two idles running: not a button up heard but not handled yet (posted from the window thread).
                 mDragOut.idles_up = OsWindow::anyMouseButtonDown() ? 0 : mDragOut.idles_up + 1;
@@ -1635,15 +1782,16 @@ namespace
                     return;
                 }
             }
-            if (captor == mDragOut.handle && !mDragOut.armed)
+            if (same_drag && !mDragOut.armed)
             {
                 return;     // this drag was decided: nothing to do until it ends
             }
             static LLCachedControl<bool> auto_on_drag(gSavedSettings, SETTING_AUTO_ON_DRAG, true);
-            if (captor != mDragOut.handle)
+            if (!same_drag)
             {
                 // A new drag: one of a main window's floater by its title bar, that could go apart?
                 mDragOut.handle = captor;
+                mDragOut.press = press;
                 mDragOut.armed = false;
                 mDragOut.unclipped = false;
                 mDragOut.watched = false;
@@ -2367,10 +2515,15 @@ namespace
         std::vector<std::string> mClosedQuitting;
         bool mRestored = false;
         // watchDragOut(): the drag going on (its mouse captor, compared only,
-        // never used), its floater, and whether it may still take it apart.
+        // never used, and the title bar press it began with), its floater, and
+        // whether it may still take it apart.
         struct DragOut
         {
             const LLMouseHandler* handle = nullptr;
+            // plus::floatersnap::pressSerial() when it was first seen: the
+            // same title bar let go and pressed again between two idles is a
+            // new drag, though no idle saw the mouse free.
+            U32 press = 0;
             LLHandle<LLFloater> floater;
             bool armed = false;
             bool unclipped = false; // the cursor's clipping to the main window let go for it (restoreClipping())
@@ -2384,6 +2537,7 @@ namespace
         };
         DragOut mDragOut;
         Skips mSkips;
+        U32 mWalkedFrame = 0;           // the frame drawWindows() last drew the windows in (research/427)
         LLFrameTimer mLogTimer;
 
         // Held while mWindows is gone through: endSessionWhenFree() waits for

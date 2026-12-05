@@ -66,11 +66,13 @@ namespace
     std::vector<HWND> sWindows;
     std::atomic<HWND> sFocused{ NULL };
     std::atomic<HWND> sCaptured{ NULL };
+    std::atomic<U32> sRedrawSerial{ 0 };    // OsWindow::redrawSerial()
 
     // LLRHI_DETACH_STYLE (research/105, a test for windows that stay black):
     // words, comma separated, each changing how the windows are made.
     //   noredirect  WS_EX_NOREDIRECTIONBITMAP (no GDI surface behind Vulkan's)
     //   unowned     no owner window (a top-level window of its own)
+    //   toolwindow  WS_EX_TOOLWINDOW (no taskbar button, no Alt+Tab entry: with unowned, research/427)
     //   caption     a normal window with a title bar and frame
     //   erase       the background is painted grey (GDI): a window that then
     //               shows grey gets none of Vulkan's pictures on the screen
@@ -80,6 +82,7 @@ namespace
     {
         bool no_redirect = false;
         bool unowned = false;
+        bool tool_window = false;
         bool caption = false;
         bool erase = false;
     };
@@ -94,6 +97,7 @@ namespace
             auto has = [&words](const char* word) { return words.find(word) != std::string::npos; };
             out.no_redirect = has("noredirect");
             out.unowned = has("unowned");
+            out.tool_window = has("toolwindow");
             out.caption = has("caption");
             out.erase = has("erase");
             if (env && *env)
@@ -471,6 +475,18 @@ namespace
         case WM_DPICHANGED:
             return 0;       // keeps its size: the UI is drawn at the main window's scale (research/87 4 (g))
 
+        case WM_SHOWWINDOW:
+            if (w_param)
+            {
+                ++sRedrawSerial;    // shown again (the main window restored, ...): its picture may be gone
+            }
+            break;
+
+        case WM_DISPLAYCHANGE:
+        case WM_DWMCOMPOSITIONCHANGED:
+            ++sRedrawSerial;
+            break;
+
         case WM_SIZE:
             if (sCorners.load() == Corners::Region)
             {
@@ -558,7 +574,7 @@ namespace plus::detach
             }
             // Owned by the main window: in front of it, minimized with it, no taskbar button.
             const StyleTest& test = styleTest();
-            const DWORD ex_style = test.no_redirect ? WS_EX_NOREDIRECTIONBITMAP : 0;
+            const DWORD ex_style = (test.no_redirect ? WS_EX_NOREDIRECTIONBITMAP : 0) | (test.tool_window ? WS_EX_TOOLWINDOW : 0);
             const DWORD style = (test.caption ? WS_OVERLAPPEDWINDOW : WS_POPUP) | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
             HWND window = CreateWindowExW(ex_style, WINDOW_CLASS, title.c_str(), style,
                                           rect.left, rect.top, rect.width(), rect.height(), test.unowned ? NULL : sMainWindow,
@@ -632,6 +648,11 @@ namespace plus::detach
                 ShowWindowAsync(window, SW_HIDE);
             }
         }
+    }
+
+    U32 OsWindow::redrawSerial()
+    {
+        return sRedrawSerial.load();
     }
 
     bool OsWindow::failed() const

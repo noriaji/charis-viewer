@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Favorites, RmlUi version (plus/favoriteswindow/favoriteswindowrml.cpp): the frame and the words. The content is
+  app_settings/plus/rmlui/favorites.rml in a plus_rml_view under the 18 px header. The XUI window
+  (floater_plus_favorites.xml: the tab's own panel) is used in safe mode and when PlusRmlUiWindows is off. Same size,
+  minimum size and saved rectangle as the XUI one (340 x 420; the body 402 high).
+-->
+<floater
+ positioning="cascading"
+ legacy_header_height="18"
+ save_rect="true"
+ single_instance="true"
+ reuse_instance="false"
+ can_resize="true"
+ can_minimize="true"
+ can_close="true"
+ min_width="300"
+ min_height="220"
+ height="420"
+ width="340"
+ layout="topleft"
+ name="plus_favorites"
+ title="Inventory Favorites">
+    <string name="filter_hint">Narrow the list by name</string>
+    <string name="col_name">Name</string>
+    <string name="col_type">Kind</string>
+    <string name="empty">You haven't marked any items as favorites.</string>
+    <string name="more_rows">[COUNT] more are not shown. Narrow the list with the filter.</string>
+    <string name="opt_folders">Folders</string>
+    <string name="tip_opt_folders">Show the favorite folders as a tree, with what is inside them, as the inventory's Favorites tab does. Off: one flat list of everything marked.</string>
+    <string name="open">Open</string>
+    <string name="show">Show</string>
+    <string name="unfavorite">Remove</string>
+    <string name="tip_open">Do what a double click does in the inventory (Enter does it too): wear or take off a wearable, open a landmark or notecard, and so on</string>
+    <string name="tip_show">Show the selected favorite in your inventory</string>
+    <string name="tip_unfavorite">Take the selected favorites off the list (they stay in your inventory)</string>
+    <string name="type_folder">Folder</string>
+    <string name="type_clothing">Clothing</string>
+    <string name="type_bodypart">Body part</string>
+    <string name="type_object">Object</string>
+    <string name="type_landmark">Landmark</string>
+    <string name="type_notecard">Notecard</string>
+    <string name="type_texture">Texture</string>
+    <string name="type_sound">Sound</string>
+    <string name="type_animation">Animation</string>
+    <string name="type_gesture">Gesture</string>
+    <string name="type_script">Script</string>
+    <string name="type_mesh">Mesh</string>
+    <string name="type_material">Material</string>
+    <string name="type_settings">Settings</string>
+    <string name="type_callingcard">Calling card</string>
+    <string name="type_other">Other</string>
+    <string name="rml_unavailable">RmlUi is not used in safe mode.</string>
+    <string name="rml_failed">The page could not be loaded (the log says why). Turning off the setting PlusRmlUiWindows and restarting brings back the old window.</string>
+    <plus_rml_view
+     name="body"
+     document="favorites.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="18"
+     width="340"
+     height="402" />
+</floater>

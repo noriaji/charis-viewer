@@ -1,6 +1,6 @@
 # Charis Viewer Privacy Policy
 
-Last updated: 2026-11-15
+Last updated: 2026-12-04
 
 日本語は下にあります。
 
@@ -52,6 +52,11 @@ Second Life, and it has no connection to Linden Lab.
   (Aurora compatible) come in, with the pose bridge on by default (see "Where
   the viewer connects" and "What the viewer does not do"). 0.1.0-alpha2 and
   earlier have no pose bridge.
+- **0.1.0-alpha6 and later**: the built-in browser and the parcel music and video
+  parts are not in the download. The viewer asks whether to get them (the default),
+  and fetches them from github.com only after you agree (see the table). With the
+  default (ask) nothing is checked or fetched on the network at start; if you chose to get them
+  without asking, a missing part is fetched after the start. 0.1.0-alpha5 and earlier have them in the download.
 
 ## Where the viewer connects
 
@@ -63,6 +68,7 @@ Second Life, and it has no connection to Linden Lab.
 | github.com (the project's releases: the update list `releases.win.json` and the package) and its download servers (objects.githubusercontent.com, release-assets.githubusercontent.com) | only the Setup.exe version, to download an update: after you press Download (the default), or without asking if you chose that in Preferences > Setup | a normal download (the package in pieces, or whole if the server does not give pieces) (your IP address and the User-Agent) |
 | huggingface.co and the download server it redirects to | only when you press "Get the model" (speech recognition model for voice subtitles) | a normal download (your IP address) |
 | github.com (releases of noriaji/charis-models) and the download server it redirects to | only when you press "Get the models" in the translation settings or "Get translation models" in the subtitle window (local translation), or "Fetch..." (the model) in the Motion Between Poses window | a normal download (your IP address) |
+| github.com (releases of noriaji/charis-models) and the download server it redirects to | only when you agree to get the media parts (the built-in browser, and parcel music and video): in the notice band, in a window that needs them, or with "Get" in the media parts window (Preferences > Setup, "Media parts (browser, music and video)..."); or when you chose there to get them without asking. With the default (ask), nothing is checked on the network at start; with the setting that does not ask, a missing part is fetched after the start (alpha6 and later; the default is to ask) | a normal download of two files, about 147 MB and about 42 MB (your IP address and the User-Agent). Nothing is sent about you. The files are checked against a fixed size and SHA-256 before use; you can also choose a file you took yourself ("Install from a file...") and nothing is fetched |
 | The online translation service you choose (Microsoft Azure, DeepL or Google; these are official viewer features) | only when you turn on chat translation, or subtitle translation with "Translate: service", and the translation service (Preferences > Chat) is Azure, Google or DeepL (translation is off by default) | the text to translate (for subtitles: what other people said in voice, as recognized), and your API key |
 | Web pages, media and music streams | web pages in the viewer, links you open, media and music set on land and objects, as the official viewer | what any web browser or media player sends to that site |
 | Your own pose bridge's HTTP-in address (*.secondlife.io / *.lindenlab.com, the Second Life script servers) | while "Make and wear the bridge used for pose requests" is on (Preferences > Privacy, setting `PlusPoseBridgeEnable`: on by default, per account; uncheck it to turn the bridge off). Only the address of your own bridge, given by Second Life; no other server | a hello with a random token (the bridge makes a new one for each new address: at every region change, teleport and wearing it again), and the pose requests and answers you send, each with that token: the request id, its kind (request, accept, refuse, cancel, withdraw) and the other person's avatar id. The bridge, worn by you, passes them on in the region (see "What the viewer does not do") |
@@ -110,12 +116,12 @@ runs on your computer and sends no pose data.
   or lets the request time out, for the others it was shown to; requests
   from the rest are dropped without an answer). A permission lasts for the
   session at most; the pose shows only on the asker's screen.
-  - Known point (being worked on before the public release): the bridge
+  - Known point: the bridge
     stays in your outfit after you quit Charis. If you log in with another
     viewer while still wearing it, that viewer's chat can show a line with
     the bridge's address and token, until the bridge takes itself off
     (45 seconds).
-  - Decided (2026-11-14): an answer from any attachment of the person you
+  - An answer from any attachment of the person you
     asked is taken as theirs (the simulator reports the owner; the viewer
     does not check which attachment it was).
 - The developers do not sell or share your data (they receive none).
@@ -136,6 +142,7 @@ itself is in `%LOCALAPPDATA%\CharisViewerApp` when installed with Setup.exe):
 - caches of textures, meshes, inventory and shaders,
 - files of Charis features: photo presets, camera positions, poses,
   AO sets, the outfit backup, downloaded subtitle, translation and motion models,
+  the media parts (`media-pack` in `%LOCALAPPDATA%\CharisViewer`, if you got them),
   the MCP server's connection file with its token
   (`user_settings\plus_poser_mcp.json`), and the MCP pictures
   (`user_settings\plus_poser_snapshots\poser_snapshot_NN.png`, at most 20,
@@ -179,7 +186,7 @@ about this policy, write to charisviewer@gmail.com.
 
 # Charis Viewer プライバシーポリシー
 
-最終更新: 2026-11-15
+最終更新: 2026-12-04
 
 Charis Viewer（以下「本ビューワ」）は、Second Life 用の非公式（サードパーティー）
 のビューワです。Second Life を作っている Linden Lab が提供・サポートするもので
@@ -223,6 +230,10 @@ Charis Viewer（以下「本ビューワ」）は、Second Life 用の非公式�
 - **0.1.0-alpha2 より後（次の版から）**: アバター同士のポーズの依頼（Aurora と互換）が
   入り、ポーズ用のブリッジが既定でオンです（下の「本ビューワが接続する先」と「しない
   こと」）。0.1.0-alpha2 までにはポーズ用のブリッジはありません。
+- **0.1.0-alpha6 以降**: 内蔵ブラウザと、パーセルの音楽・動画の部品は、配布物に入っていません。
+  取得するか尋ね（既定）、同意した後にだけ github.com から取得します（上の表）。既定（尋ねる）では、
+  起動時にネットワークで確かめたり取得したりはしません。尋ねずに取得する設定を選んだ時は、
+  無い部品を起動後に取得します。0.1.0-alpha5 までは、配布物に入っています。
 
 ## 本ビューワが接続する先
 
@@ -234,6 +245,7 @@ Charis Viewer（以下「本ビューワ」）は、Second Life 用の非公式�
 | github.com（このプロジェクトの Releases: 更新の一覧 `releases.win.json` とパッケージ）とその配信サーバー（objects.githubusercontent.com、release-assets.githubusercontent.com） | Setup.exe 版が更新をダウンロードする時だけ。［ダウンロード］を押した後（既定）、または環境設定 > セットアップで尋ねずに自動でダウンロードする設定を選んだ時 | ふつうのダウンロード（パッケージは小分け。サーバーが対応しない時は丸ごと）（IP アドレスと User-Agent） |
 | huggingface.co とそのリダイレクト先の配信サーバー | 「モデルを取得」（ボイスの字幕の音声認識モデル）を押した時だけ | ふつうのダウンロード（IP アドレス） |
 | github.com（noriaji/charis-models の Releases）とそのリダイレクト先の配信サーバー | 翻訳設定の「モデルを取得」、字幕の窓の「翻訳モデルを取得」（ローカル翻訳）、ポーズ間モーション生成の窓の「取得…」（モデル）のどれかを押した時だけ | ふつうのダウンロード（IP アドレス） |
+| github.com（noriaji/charis-models の Releases）とそのリダイレクト先の配信サーバー | メディア部品（内蔵ブラウザ、パーセルの音楽・動画）の取得に同意した時（案内の帯、部品が要る窓の［導入する］、［環境設定］>［セットアップ］の［メディア部品（ブラウザ・音楽/動画）…］で開く窓の［取得］）、または、そこで尋ねずに取得する設定を選んだ時だけ。既定（尋ねる）では、起動時にネットワークで確かめることはしません。尋ねずに取得する設定では、無い部品を起動後に取得します（alpha6 以降。既定は尋ねる） | ふつうのダウンロード（約 147 MB と約 42 MB の 2 ファイル）（IP アドレスと User-Agent）。あなたについては何も送りません。使う前に、固定のサイズと SHA-256 で確かめます。自分で取ったファイルを選ぶ（［ファイルから導入］）こともでき、その時は何も取得しません |
 | 選んだオンライン翻訳サービス（Microsoft Azure・DeepL・Google。これらは公式の機能） | チャットの翻訳、または字幕の翻訳（「翻訳: サービス」）をオンにし、かつ翻訳サービス（環境設定 > チャット）が Azure・Google・DeepL の時だけ（翻訳は既定オフ） | 翻訳する文（字幕なら、ボイスで他の人が話したことを聞き取った文）と API キー |
 | Web ページ・メディア・音楽のストリーム | ビューワ内の Web ページ、開いたリンク、土地や物に設定されたメディアと音楽（公式と同じ） | ふつうのブラウザやプレーヤーがそのサイトに送るもの |
 | 自分のポーズ用ブリッジの HTTP-in のアドレス（*.secondlife.io / *.lindenlab.com。Second Life のスクリプトのサーバー） | 「ポーズの依頼に使うブリッジを作って装着する」（環境設定 > プライバシー、設定 `PlusPoseBridgeEnable`。既定オン、アカウントごと。チェックを外すとブリッジを外します）がオンの間。Second Life が与える自分のブリッジのアドレスだけで、ほかのサーバーには送りません | 乱数の合言葉つきのハロー（合言葉はブリッジがアドレスごとに作り直します。リージョンの移動・テレポート・付け直しのたびに新しくなります）と、送るポーズの依頼・答え（それぞれ合言葉と一緒に送ります）: 依頼の ID、種類（依頼・許可・断る・取り消し・取り下げ）、相手のアバター ID。自分が着けたブリッジがリージョン内で中継します（下の「しないこと」） |
@@ -274,11 +286,11 @@ Charis Viewer（以下「本ビューワ」）は、Second Life 用の非公式�
   合う人の依頼にだけ答えます（確認を出した相手には、断るか時間切れにします。それ
   以外の人の依頼は答えずに捨てます）。許可は長くてもそのセッションの間だけで、
   ポーズは依頼した人の画面の中だけです。
-  - 既知の点（公開前の課題として記録中）: ブリッジは Charis を終えても着ている物
+  - 既知の点: ブリッジは Charis を終えても着ている物
     に残ります。着けたまま別のビューワでログインすると、ブリッジが自分を外すまで
     （45 秒）、そのビューワのチャットにブリッジのアドレスと合言葉の行が出ることが
     あります。
-  - 決めたこと（2026-11-14）: 依頼した相手のどの装着物から来た答えも、その人の
+  - 依頼した相手のどの装着物から来た答えも、その人の
     答えとして受け取ります（シミュレーターが持ち主を知らせます。どの装着物かは
     確かめません）。
 - 開発者はデータを受け取らないので、売ったり渡したりもしません。
@@ -296,7 +308,8 @@ Charis Viewer（以下「本ビューワ」）は、Second Life 用の非公式�
   ログに書く統計の写しからは、MAC アドレスとディスクのシリアル番号を除きます）
 - テクスチャ・メッシュ・インベントリ・シェーダーのキャッシュ
 - Charis の機能のファイル: 撮影のプリセット、カメラ位置、ポーズ、AO のセット、
-  アウトフィットの控え、取得した字幕・翻訳・ポーズ間モーション生成のモデル、MCP サーバーの接続ファイル
+  アウトフィットの控え、取得した字幕・翻訳・ポーズ間モーション生成のモデル、取得したメディア部品
+  （`%LOCALAPPDATA%\CharisViewer` の `media-pack`）、MCP サーバーの接続ファイル
   と合言葉（`user_settings\plus_poser_mcp.json`）、MCP が撮った画像
   （`user_settings\plus_poser_snapshots\poser_snapshot_NN.png`。最大 20 枚を順に上書き）
 - ポーズ用のブリッジがオンの時（既定）: インベントリの `#Charis` フォルダーとその中の

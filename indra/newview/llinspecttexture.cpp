@@ -32,6 +32,7 @@
 #include "lltexturectrl.h"
 #include "lltrans.h"
 #include "llviewertexturelist.h"
+#include "plus/invthumbtip/invthumbtip.h"   // <plus> invthumbtip </plus>
 
 
 // ============================================================================
@@ -112,8 +113,14 @@ public:
 public:
     void setImageFromAssetId(const LLUUID& idAsset);
     void setImageFromItemId(const LLUUID& idItem);
+    // <plus> invthumbtip: a folder's stand-in picture (its first texture) is fetched small, not at full size
+    void setStandIn() { mDrawSize = plus::invthumbtip::STAND_IN_SIZE; }
+    // </plus>
 
 protected:
+    // <plus> invthumbtip
+    S32 mDrawSize = MAX_IMAGE_SIZE;
+    // </plus>
     LLPointer<LLViewerFetchedTexture> m_Image;
     std::string mLoadingText;
 };
@@ -149,7 +156,7 @@ void LLTexturePreviewView::draw()
         if (isLoading)
             LLFontGL::getFontSansSerif()->renderUTF8(mLoadingText, 0, rctClient.mLeft + 3, rctClient.mTop - 25, LLColor4::white, LLFontGL::LEFT, LLFontGL::BASELINE, LLFontGL::DROP_SHADOW);
 
-        m_Image->setKnownDrawSize(MAX_IMAGE_SIZE, MAX_IMAGE_SIZE);
+        m_Image->setKnownDrawSize(mDrawSize, mDrawSize);   // <plus> invthumbtip: was MAX_IMAGE_SIZE </plus>
     }
 }
 
@@ -159,7 +166,7 @@ void LLTexturePreviewView::setImageFromAssetId(const LLUUID& idAsset)
     if (m_Image)
     {
         m_Image->forceToSaveRawImage(0);
-        m_Image->setKnownDrawSize(MAX_IMAGE_SIZE, MAX_IMAGE_SIZE);
+        m_Image->setKnownDrawSize(mDrawSize, mDrawSize);   // <plus> invthumbtip: was MAX_IMAGE_SIZE </plus>
         if ( (!m_Image->isFullyLoaded()) && (!m_Image->hasFetcher()) )
         {
             if (m_Image->isInFastCacheList())
@@ -213,6 +220,12 @@ void LLTextureToolTip::initFromParams(const LLToolTip::Params& p)
 
     // Parse the control params
     const LLSD& sdTextureParams = p.create_params;
+    // <plus> invthumbtip: a folder's stand-in picture is fetched small
+    if (sdTextureParams.has("plus_stand_in") && sdTextureParams["plus_stand_in"].asBoolean())
+    {
+        mPreviewView->setStandIn();
+    }
+    // </plus>
     if (sdTextureParams.has("thumbnail_id"))
     {
         mPreviewView->setImageFromAssetId(sdTextureParams["thumbnail_id"].asUUID());

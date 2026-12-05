@@ -61,27 +61,49 @@
 //                the center's selection once their rows are built (joinSelection); let go when the center shows
 //                another folder, something else is selected or asked for first, the left itself is chosen
 //                (onSelection without a row that gave way), or the columns go.
+// The thumbnails (research/415): the view-mode button puts the center on the official gallery (the pictures) above
+// its list (the other objects), as the official single-folder view has them.
+//   gallery      the official gallery above the list (connectCenter; null: no thumbnails for this window), and its
+//                two connections (a folder opened in it, a picture chosen in it), cut with the window.
+//   thumbs       what the button (and PlusInvExplorerCenterThumbs, read when the window's center is made) wishes.
+//                Kept while the columns are left, so that coming back shows them again. Not a thing the tab or the
+//                filter decides: those only hide the gallery for a while (wantsThumbs, thumbsOn).
+//   unsupported  the tab's filter has something the gallery cannot apply (galleryCannotApply: several words, an AI
+//                search, links only, ...): read when the tab's filter generation moves; the gallery is hidden and the
+//                list takes everything again (as for another tab) until the filter has none.
+//   wantedShown / thumbsShown  what showThumbs applied last (the button's picture / the gallery shown), so that
+//                followTab sees a change of the tab or of the filter and applies it (once, not every frame).
+//   forceList    a new object was made in the center (renameInCenter) while the list has no row to show it: the
+//                list stays in sight till it has one, as the official view's mForceShowInvLayout.
+//   galleryChosen the last choice was a picture: the list has nothing selected then, so the gear menu finds nothing to
+//                act on (chosenCenter); taken down by the choices of the lists, a root change, the focus (chosenCenter)
+//                and with the gallery's hiding (showThumbs).
 
 #include "llviewerprecompiledheaders.h"
 
 #include "invcolumns.h"
 
 #include <algorithm>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
 #include "invexplorer.h"
 
+#include "llbutton.h"
 #include "llfloatersidepanelcontainer.h"
 #include "llfocusmgr.h"
 #include "llfolderview.h"
 #include "llfolderviewitem.h"
 #include "llfolderviewmodelinventory.h"
 #include "llinventoryfilter.h"
+#include "llinventorygallery.h"
 #include "llinventorymodel.h"
 #include "llinventorypanel.h"
+#include "lllayoutstack.h"
 #include "llpanelmaininventory.h"
 #include "llsidepanelinventory.h"
+#include "llviewercontrol.h"
 #include "llviewerinventory.h"
 
 namespace
@@ -156,6 +178,15 @@ namespace
         bool echoAwaited = false;          // the left has yet to give itemBefore way and ask for it again (once: onSelection)
         LLUUID shownParent;                // the folder the center's folder is in (null: none, or not noted yet)
         Joining joining;                   // the objects selected with itemBefore, until the center has selected them
+        LLHandle<LLPanel> gallery;         // the official gallery above the center's list (null: none), research/415
+        boost::signals2::scoped_connection galleryRootChanged;
+        boost::signals2::scoped_connection gallerySelected;
+        bool thumbs        = false;        // the view-mode button wishes the center on thumbnails (PlusInvExplorerCenterThumbs)
+        bool unsupported   = false;        // the tab's filter has what the gallery cannot apply (galleryCannotApply)
+        bool wantedShown   = false;        // wantsThumbs() as showThumbs applied it last
+        bool thumbsShown   = false;        // thumbsOn() as showThumbs applied it last
+        bool forceList     = false;        // a new object waits for its row: the list stays in sight (arrangeCenter)
+        bool galleryChosen = false;        // the last choice was a thumbnail (the gear menu acts on the center's list, which is cleared then)
     };
 
     std::unordered_map<const LLPanelMainInventory*, Columns> sColumns;
@@ -170,6 +201,56 @@ namespace
     LLInventoryPanel* leftOf(const Columns& c)
     {
         return dynamic_cast<LLInventoryPanel*>(c.left.get());
+    }
+
+    LLInventoryGallery* galleryOf(const Columns& c)
+    {
+        return dynamic_cast<LLInventoryGallery*>(c.gallery.get());
+    }
+
+    // The thumbnails are wished and may show: three columns now, the button put them on, there is a gallery, and the
+    // left is the "all items" tab, the one tab where the official button works (LLPanelMainInventory::setActivePanel).
+    // Any other tab's filter has what the gallery does not look at (worn, recent, custom tabs: their objects are
+    // not the folder's pictures), so the list shows everything there and the button is the official one.
+    bool wantsThumbs(const Columns& c)
+    {
+        if (!c.active || !c.thumbs || !galleryOf(c))
+        {
+            return false;
+        }
+        LLPanelMainInventory* owner = dynamic_cast<LLPanelMainInventory*>(c.owner.get());
+        return owner && c.left.get() && owner->getAllItemsPanel() == c.left.get();
+    }
+
+    // The thumbnails show in the center: wished, and the tab's filter is one the gallery can apply.
+    bool thumbsOn(const Columns& c)
+    {
+        return !c.unsupported && wantsThumbs(c);
+    }
+
+    // What the official gallery does not look at, and the list does (research/415 review): the gallery matches one
+    // plain string (so not words joined by "+", not a quoted exact word), and it knows nothing of the AI search's ids,
+    // the links-only mode and the worn/UUID filters. Then the thumbnails wait (showThumbs) and the list has all.
+    bool galleryCannotApply(const LLInventoryFilter& filter)
+    {
+        return filter.getFilterSubStringOrig().find_first_of("+\"") != std::string::npos
+            || filter.plusHasIdSet()
+            || filter.getFilterLinks() == LLInventoryFilter::FILTERLINK_ONLY_LINKS
+            || (filter.getFilterTypes() & (LLInventoryFilter::FILTERTYPE_WORN | LLInventoryFilter::FILTERTYPE_UUID)) != 0;
+    }
+
+    // The thumbnail the gallery has chosen, when the last choice was a thumbnail (null: none).
+    LLUUID galleryChoice(const Columns& c)
+    {
+        LLInventoryGallery* gallery = c.galleryChosen ? galleryOf(c) : nullptr;
+        return gallery ? gallery->getFirstSelectedItemID() : LLUUID::null;
+    }
+
+    // The gallery has a thumbnail chosen (and the last choice was one) and shows.
+    bool galleryHasChoice(const Columns& c)
+    {
+        LLInventoryGallery* gallery = galleryOf(c);
+        return gallery && gallery->isInVisibleChain() && galleryChoice(c).notNull();
     }
 
     Columns* find(const LLPanelMainInventory* owner)
@@ -298,6 +379,7 @@ namespace
             return;
         }
         FlagScope scope(c.syncing);
+        c.forceList = false;   // (a new object made in the folder left: its row is not waited for)
         {
             QuietRootChange quiet(center);
             center->changeFolderRoot(folder);   // (the root was built by attachLeft)
@@ -416,6 +498,7 @@ namespace
         }
         FlagScope scope(c->syncing);
         c->centerChosen = false;   // the list was rebuilt: nothing is selected in it
+        c->galleryChosen = false;
         center->clearNavigationHistory();
         left->setSelectionByID(center->getSingleFolderRoot(), false);
     }
@@ -447,11 +530,193 @@ namespace
         }
         center->onSelectionChange(items, user_action);   // as LLPanelMainInventory::onSelectionChange does for its views
         c->centerChosen = c->active && !items.empty();
+        c->galleryChosen = false;
         if (c->centerChosen && user_action)
         {
             clearOwnInbox(owner);
         }
         plus::invexplorer::showInDetail(owner, items);
+    }
+
+    // The thumbnails of the center (research/415): the gallery shows the folder the center's list shows. Compared
+    // every frame while they show (one id), moved only when it differs; the gallery keeps no history here either.
+    // Only when the gallery took the folder (setRootFolder refuses an id that is no folder: asked for again at the
+    // next frame, cheaply) is the picture chosen there let go.
+    void syncGalleryRoot(Columns& c, LLInventorySingleFolderPanel* center, LLInventoryGallery* gallery)
+    {
+        const LLUUID root = center->getSingleFolderRoot();
+        if (root.isNull() || gallery->getRootFolder() == root)
+        {
+            return;
+        }
+        gallery->setRootFolder(root);
+        if (gallery->getRootFolder() == root)
+        {
+            gallery->clearNavigationHistory();
+            c.galleryChosen = false;
+        }
+    }
+
+    // The view-mode button shows what pressing it does: back to the list while the thumbnails are wished (and
+    // the official picture otherwise).
+    void setViewModeButton(const Columns& c, bool thumbs)
+    {
+        LLPanelMainInventory* owner = dynamic_cast<LLPanelMainInventory*>(c.owner.get());
+        LLButton* button = owner ? owner->findChild<LLButton>("view_mode_btn", true) : nullptr;
+        if (button)
+        {
+            button->setImageOverlay(owner->getString(thumbs ? "default_mode_btn" : "single_folder_mode_btn"));
+        }
+    }
+
+    // The gap between the gallery and the list, for the stack's drag handle not to overlap the gallery (the official
+    // single-folder view's DRAG_HANDLE_PADDING, LLPanelMainInventory::updateCombinationVisibility).
+    constexpr S32 CENTER_PANEL_SPACING_PX = 12;
+
+    // Which of the gallery and the list show, by the official single-folder view's rule (updateCombinationVisibility):
+    // no picture in the folder: the list has the whole column; the list has no row (a folder of pictures only): the
+    // gallery has it (unless a new object waits for its row, forceList). While the gallery's layout panel is hidden
+    // the gallery does not draw, so it is told of its filter's change here. Every frame while the thumbnails show:
+    // lookups and one comparison each (setVisible and setPanelSpacing write only what differs).
+    void arrangeCenter(Columns& c, LLInventorySingleFolderPanel* center, LLInventoryGallery* gallery)
+    {
+        LLView* gallery_layout = gallery->getParent();
+        LLView* list_layout    = center->getParent();
+        LLLayoutStack* stack   = gallery_layout ? dynamic_cast<LLLayoutStack*>(gallery_layout->getParent()) : nullptr;
+        if (!gallery_layout || !list_layout || !stack)
+        {
+            return;
+        }
+        const bool gallery_empty = !gallery->hasVisibleItems();
+        const bool list_has_rows = center->hasVisibleItems();
+        const bool show_list     = list_has_rows || gallery_empty || c.forceList;
+        if (list_has_rows)
+        {
+            c.forceList = false;
+        }
+        stack->setPanelSpacing(show_list ? CENTER_PANEL_SPACING_PX : 0);
+        gallery_layout->setVisible(!gallery_empty);
+        list_layout->setVisible(show_list);
+        if (LLFolderView* list_root = center->getRootFolder())
+        {
+            list_root->setForceArrange(!show_list);
+        }
+        if (gallery_empty)
+        {
+            gallery->handleModifiedFilter();
+        }
+    }
+
+    // The center takes the thumbnails or gives them back, as thumbsOn() says now (the button, the columns coming or
+    // going, the tab, the filter). On: the gallery is shown itself (it follows the folder and builds new folders only while it is) and
+    // takes the list's folder; which panel of the stack shows is arrangeCenter's. Off: the gallery is hidden itself
+    // (it stops following the folder and building new ones; the observers of its last folder stay and a little
+    // of what was left over is built), its panel too, and the list has the whole column again. The filters are copied again at
+    // the next frame (followTab: the list leaves out the pictures while they show above it, the gallery has only
+    // them). The button's picture follows the wish (wantsThumbs), also while the filter hides the gallery for a
+    // while; in the official single-folder view the official code sets it (the columns are left there).
+    void showThumbs(Columns& c)
+    {
+        LLInventoryGallery* gallery = galleryOf(c);
+        LLInventorySingleFolderPanel* center = centerOf(c);
+        if (!gallery || !center)
+        {
+            return;
+        }
+        const bool wanted = wantsThumbs(c);
+        const bool on     = thumbsOn(c);
+        c.wantedShown = wanted;
+        c.thumbsShown = on;
+        c.copiedGeneration = -1;
+        if (on)
+        {
+            gallery->setVisible(true);
+            syncGalleryRoot(c, center, gallery);
+            arrangeCenter(c, center, gallery);
+        }
+        else
+        {
+            gallery->setVisible(false);
+            c.galleryChosen = false;
+            c.forceList     = false;
+            if (LLView* gallery_layout = gallery->getParent())
+            {
+                gallery_layout->setVisible(false);
+                if (LLLayoutStack* stack = dynamic_cast<LLLayoutStack*>(gallery_layout->getParent()))
+                {
+                    stack->setPanelSpacing(0);
+                }
+            }
+            if (LLView* list_layout = center->getParent())
+            {
+                list_layout->setVisible(true);
+            }
+            if (LLFolderView* list_root = center->getRootFolder())
+            {
+                list_root->setForceArrange(false);
+            }
+        }
+        LLPanelMainInventory* owner = dynamic_cast<LLPanelMainInventory*>(c.owner.get());
+        if (wanted || (owner && !owner->isSingleFolderMode()))
+        {
+            setViewModeButton(c, wanted);
+        }
+    }
+
+    // A folder opened in the gallery (a double click): the center and the left follow, as for a double click in the
+    // list (onCenterRootChanged). Not the move syncGalleryRoot makes (the gallery already has the center's folder).
+    // The gallery's own history of the folders it opened is let go (the official gallery pushes the folder it left).
+    void onGalleryRootChanged(const LLHandle<LLPanel>& owner_handle)
+    {
+        Columns* c = find(owner_handle);
+        if (!c || !c->active || c->syncing)
+        {
+            return;
+        }
+        LLInventorySingleFolderPanel* center = centerOf(*c);
+        LLInventoryGallery* gallery = galleryOf(*c);
+        LLInventoryPanel* left = leftOf(*c);
+        if (!center || !gallery || !left)
+        {
+            return;
+        }
+        const LLUUID folder = gallery->getRootFolder();
+        if (folder.isNull() || folder == center->getSingleFolderRoot())
+        {
+            return;
+        }
+        gallery->clearNavigationHistory();
+        showFolder(*c, center, folder, LLUUID::null);
+        FlagScope scope(c->syncing);
+        c->centerChosen = false;
+        left->setSelectionByID(folder, false);
+    }
+
+    // A thumbnail was chosen: the detail pane shows it. The center's list has nothing selected then (a thumbnail
+    // has no row there), so the gear menu, which acts on the last choice, finds nothing to act on (chosenCenter).
+    // Only a choice of the user: the gallery chooses its first picture by itself when it is given the focus with
+    // none chosen (LLInventoryGallery::onFocusReceived), and that one is no choice (it would clear the center's
+    // selection and the detail pane for nothing).
+    void onGallerySelection(const LLHandle<LLPanel>& owner_handle, const LLUUID& id)
+    {
+        LLPanelMainInventory* owner = dynamic_cast<LLPanelMainInventory*>(owner_handle.get());
+        Columns* c = owner ? find(owner) : nullptr;
+        LLInventorySingleFolderPanel* center = c ? centerOf(*c) : nullptr;
+        LLInventoryGallery* gallery = c ? galleryOf(*c) : nullptr;
+        const bool auto_chosen = gallery && gallery->plusTakeAutoSelected(id);    // always: every notification ends the mark
+        if (!c || !c->active || id.isNull() || !center || !gallery || auto_chosen)
+        {
+            return;
+        }
+        center->clearSelection();   // (a selection the list still waits to make)
+        if (LLFolderView* root = center->getRootFolder())
+        {
+            root->clearSelection();   // (silent: no notification comes of it)
+        }
+        c->galleryChosen = true;
+        c->centerChosen  = false;
+        clearOwnInbox(owner);
+        plus::invexplorer::showIdInDetail(owner, id);
     }
 
     void setLeftRoot(Columns& c, LLFolderView* root)
@@ -504,6 +769,7 @@ namespace
         {
             c.renaming.setNull();
             c.renamingRoot = LLHandle<LLFolderView>();
+            c.forceList    = false;   // (nothing waits for a row any more)
         }
     }
 
@@ -524,16 +790,51 @@ namespace
             c.echoAwaited = left_root && idOf(left_root->getCurSelectedItem()) == c.itemBefore;
         }
         leaveGoneFolder(c, tab, center);
-        const S32 generation = tab->getFilter().getCurrentGeneration();
+        LLInventoryFilter& tab_filter = tab->getFilter();
+        const S32 generation = tab_filter.getCurrentGeneration();
+        if (generation != c.copiedGeneration)
+        {
+            c.unsupported = galleryCannotApply(tab_filter);   // (read when the filter changed: the words are scanned once)
+        }
+        // The tab or the filter now allows the thumbnails or no longer does (the button was handled by toggleCenterThumbs).
+        if (wantsThumbs(c) != c.wantedShown || thumbsOn(c) != c.thumbsShown)
+        {
+            showThumbs(c);   // (copiedGeneration = -1: the filters are copied below)
+        }
+        // With the thumbnails on, the list leaves the pictures out and the gallery above it has only them
+        // (research/415, as the official single-folder view's two views have it).
+        LLInventoryGallery* gallery = c.thumbsShown ? galleryOf(c) : nullptr;
         if (generation != c.copiedGeneration)
         {
             c.copiedGeneration = generation;
-            center->getFilter().plusCopyFrom(tab->getFilter());
+            std::optional<LLInventoryFilter::EFilterThumbnail> center_thumbs;
+            if (gallery)
+            {
+                center_thumbs = LLInventoryFilter::FILTER_EXCLUDE_THUMBNAILS;
+            }
+            center->getFilter().plusCopyFrom(tab_filter, center_thumbs);
+            if (gallery)
+            {
+                // The gallery has its own copies of the words and of the search type besides its filter's (it matches
+                // the objects itself, applyFilter).
+                if (gallery->getFilterSubString() != tab_filter.getFilterSubStringOrig())
+                {
+                    gallery->setFilterSubString(tab_filter.getFilterSubStringOrig());
+                }
+                gallery->setSearchType(tab_filter.getSearchType());
+                gallery->getFilter().plusCopyFrom(tab_filter, LLInventoryFilter::FILTER_ONLY_THUMBNAILS);
+            }
         }
         const U32 order = tab->getSortOrder();
         if (center->getRootFolder() && order != center->getSortOrder())   // (setSortOrder needs the root)
         {
             center->setSortOrder(order);
+        }
+        if (gallery)
+        {
+            gallery->setSortOrder(order, true);   // (nothing when it is the same)
+            syncGalleryRoot(c, center, gallery);
+            arrangeCenter(c, center, gallery);
         }
         letGoOfRename(c, center);
         joinSelection(c, center);
@@ -650,6 +951,7 @@ namespace
         center->setSelectionByID(item, true);   // the renamer needs the keyboard focus
         if (LLFolderView* root = center->getRootFolder())
         {
+            c.forceList    = c.thumbsShown;     // (the list shows the new object even where the folder has pictures only)
             c.renaming     = item;              // (onCenterSelection lets the rename go when another row comes first)
             c.renamingRoot = root->getHandle();
             root->scrollToShowSelection();
@@ -662,7 +964,7 @@ namespace plus
 {
 namespace invcolumns
 {
-    void connectCenter(LLPanelMainInventory* owner, LLInventorySingleFolderPanel* center)
+    void connectCenter(LLPanelMainInventory* owner, LLInventorySingleFolderPanel* center, LLInventoryGallery* gallery)
     {
         Columns& c = entryFor(owner);
         c.center = center->getHandle();
@@ -675,6 +977,37 @@ namespace invcolumns
             onCenterSelection(owner_handle, items, user_action);
         });
         c.rootChanged = center->setRootChangedCallback([owner_handle]() { onCenterRootChanged(owner_handle); });
+        if (gallery)
+        {
+            c.gallery = gallery->getHandle();
+            c.thumbs  = gSavedSettings.getBOOL("PlusInvExplorerCenterThumbs");
+            c.galleryRootChanged = gallery->setRootChangedCallback([owner_handle]() { onGalleryRootChanged(owner_handle); });
+            c.gallerySelected = gallery->setSelectionChangeCallback([owner_handle](const LLUUID& id)
+            {
+                onGallerySelection(owner_handle, id);
+            });
+        }
+    }
+
+    bool toggleCenterThumbs(LLPanelMainInventory* owner)
+    {
+        Columns* c = find(owner);
+        // (the official button works in the "all items" tab only: another tab is not the thumbnails' to switch)
+        if (!c || !c->active || !galleryOf(*c) || owner->isSingleFolderMode()
+            || owner->getAllItemsPanel() != c->left.get())
+        {
+            return false;
+        }
+        c->thumbs = !c->thumbs;
+        gSavedSettings.setBOOL("PlusInvExplorerCenterThumbs", c->thumbs);
+        showThumbs(*c);
+        return true;
+    }
+
+    bool thumbsShown(const LLPanelMainInventory* owner)
+    {
+        const Columns* c = find(owner);
+        return c && c->active && c->thumbsShown;
     }
 
     bool isActive(const LLPanelMainInventory* owner)
@@ -692,7 +1025,7 @@ namespace invcolumns
             return false;
         }
         c->active = true;
-        attachLeft(*c, tab, center);
+        attachLeft(*c, tab, center);   // (followTab shows the thumbnails when they are wished and the tab allows them)
         return true;
     }
 
@@ -728,12 +1061,12 @@ namespace invcolumns
         // there. The others are selected with the current one only when its row on the left is built (it is selected
         // at once then; a row built later is selected alone by the official list, LLInventoryPanel::updateSelection).
         LLInventoryPanel* left = leftOf(*c);
-        LLUUID reselect;
+        LLUUID reselect = galleryChoice(*c);   // (a thumbnail chosen last: the list has nothing selected; before showThumbs lets it go)
         std::vector<LLUUID> others;
         if (LLInventorySingleFolderPanel* center = centerOf(*c))
         {
             LLFolderView* center_root = center->getRootFolder();
-            if (center_root && !center_root->getSelectedItems().empty())
+            if (reselect.isNull() && center_root && !center_root->getSelectedItems().empty())
             {
                 reselect = idOf(center_root->getSelectedItems().back());
                 others   = othersSelected(center_root);
@@ -750,6 +1083,7 @@ namespace invcolumns
         }
         detachLeft(*c);
         c->active = false;   // first: the center does not follow the selection below
+        showThumbs(*c);      // (the gallery hides; the view-mode button is the official one again, unless in the official single-folder view, where the official code has set it)
         c->itemBefore.setNull();
         c->joining.clear();
         c->renaming.setNull();
@@ -786,6 +1120,7 @@ namespace invcolumns
             return;
         }
         c->centerChosen = false;
+        c->galleryChosen = false;
         if (!gave_way)
         {
             c->joining.clear();   // chosen on the left itself: the selection that came with the columns is not waited for
@@ -836,7 +1171,8 @@ namespace invcolumns
         // after it (the context menu asks here when it is built, LLInvFVBridge::getClipboardEntries).
         if (gFocusMgr.childHasKeyboardFocus(center))
         {
-            c->centerChosen = selected;
+            c->centerChosen  = selected;
+            c->galleryChosen = false;
             if (selected)
             {
                 clearOwnInbox(owner);   // chosen after the received items: as a click there would (onCenterSelection)
@@ -845,12 +1181,17 @@ namespace invcolumns
         }
         if (LLInventoryPanel* left = leftOf(*c); left && gFocusMgr.childHasKeyboardFocus(left))
         {
-            c->centerChosen = false;
+            c->centerChosen  = false;
+            c->galleryChosen = false;
             return nullptr;
         }
         // Neither has it (the gear button, a profile's "Share"): the last choice. Received items chosen after the
         // center (clicking the center clears them: onCenterSelection) are what the official gear menu and sharing
         // look at: as in one column, "Share" is off then.
+        if (galleryHasChoice(*c) && !inboxHasSelection(owner))
+        {
+            return center;   // (a thumbnail was chosen last: the list has nothing selected, the commands find nothing to act on)
+        }
         if (!c->centerChosen || inboxHasSelection(owner))
         {
             return nullptr;

@@ -34,6 +34,8 @@
 
 #include "llpanelpreferencegamecontrol.h"
 
+#include "llappviewer.h" // <plus> ensureGameControl (research/414 G) </plus>
+
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
@@ -45,6 +47,14 @@
 #include "lltrans.h"
 // </plus>
 
+
+// <plus> game input init at the first need (research/414 G): every path of this panel that reads or writes the
+// LLGameControl state (opening, saving, snapshots) goes through here; a no-op after the first time.
+static void ensureGameControlInitialized()
+{
+    LLAppViewer::instance()->ensureGameControl();
+}
+// </plus>
 
 namespace
 {
@@ -184,6 +194,7 @@ static LLPanelInjector<LLPanelPreferenceGameControl> t_pref_game_control("panel_
 // LLGameControl runtime state via LLGameControl::applySettingsFromLLSD().
 LLSD LLPanelPreferenceGameControl::getSettingsAsLLSD()
 {
+    ensureGameControlInitialized(); // <plus> research/414 G </plus>
     // Fold each device's current options into GameControl/Devices/<guid>/Config.
     // The global per-mode action mappings are already live in LLGameControl (edited
     // via its accessors), so snapshotting the whole GameControl structure captures both.
@@ -206,6 +217,13 @@ LLSD LLPanelPreferenceGameControl::getSettingsAsLLSD()
 void LLPanelPreferenceGameControl::saveSettings()
 {
     LLPanelPreference::saveSettings();
+    ensureGameControlInitialized(); // <plus> research/414 G </plus>
+    // <plus> SDL failed to start: the settings were not loaded, writing the defaults would overwrite the saved mappings
+    if (!LLGameControl::isInitialized())
+    {
+        return;
+    }
+    // </plus>
 
     if (mOrigSettings.isEmpty())
     {
@@ -932,6 +950,8 @@ bool LLPanelPreferenceGameControl::postBuild()
 // Loads current LLGameControl state into UI controls and refreshes all tables.
 void LLPanelPreferenceGameControl::onOpen(const LLSD& key)
 {
+    ensureGameControlInitialized(); // <plus> research/414 G </plus>
+
     // Sync checkbox with current LLGameControl state
     mCheckGameControlToServer->setValue(LLGameControl::sendToServer());
 

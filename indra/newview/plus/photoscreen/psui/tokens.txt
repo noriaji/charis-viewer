@@ -266,7 +266,7 @@ CONV_SYSTEM_TEXT   color  =TEXT_DIM      # the viewer's own notes
 
 [22. the names the XUI windows use (colors.xml Ps*; besides PsGround, PsTextWhite ... PsAccent of 0.)]
 PANEL_BG           color  =PANEL_MID     # a flat panel inside a window (the window draws the gradient itself)
-FIELD_BG           color  =VALUE_FILL    # a box to type in
+FIELD_BG           color  =SEG_OFF       # a box to type in (every input box: lighter than the panel behind it)
 FIELD_BORDER       color  =CHECK_BORDER
 SELECTION_BG       color  =LIST_SELECTED # the chosen row of a list (a highlighted menu item is HIGHLIGHT_BG)
 HOVER_BG           color  =RAIL_HOVER    # a row under the mouse
@@ -352,6 +352,13 @@ TL_HOLD_RADIUS     f32    3
 TL_HANDLE_RADIUS   f32    3              # the playhead's handle on the ruler
 TL_LABEL_PAD       f32    6
 TL_DOT_RADIUS      f32    3.5            # the "regenerating is advised" dot
+
+[30. the inventory gallery's folder with a picture (plus/invthumbtip: a simple folder around the picture; not in the picture)]
+INV_FOLDER_TAB            color  #f0a81a
+INV_FOLDER_BODY           color  #fcc738
+INV_FOLDER_FRONT          color  #ffdb6b
+INV_FOLDER_FRAME  color  #ffffff/0.9
+INV_FOLDER_STAR  color  #1a1f2e/0.8
 
 [fonts (the official sizes nearest to the picture's: research/221 "文字")]
 FONT_TITLE         font   Huge           # headings of the left panel (20 px)

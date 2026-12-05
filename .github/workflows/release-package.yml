@@ -634,9 +634,17 @@ jobs:
             echo "> The helpers could not be fetched from $HELPERS_URL and the release the motion helper's pins name (${HELPER_MOTION##* }) (exit $rc): this test build has **no charis-translate.exe, charis-subtitle.exe, charis-motion.exe, vcomp140.dll or charis-onnxruntime.dll**, and its translation, voice subtitle and motion-between-poses windows say the helper is missing. See the package job's \"Take the translation and subtitle helpers\" step. A release (tag) stops here instead."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The zip has no llplugin/ (the media packs, research/415): the viewer's kPackTable must name both published packs
+      # (static: nothing is fetched; check-release-build.py --media-packs fetch is a step of the release steps).
+      - name: Media packs are named in the viewer
+        if: ${{ env.PUBLISH == 'true' }}
+        run: python -I "$RELEASE_TOOLS/check-release-build.py" --media-packs static --media-packs-only
+
       - name: Release zip
         run: |
           set -euo pipefail
+          media=()
+          [ "$PUBLISH" = true ] || media=(--allow-unpublished-media-packs)
           no_bundle=()
           [ "$BUNDLE" = yes ] || no_bundle=(--allow-no-bundle)
           case "$HELPERS_IN" in
@@ -647,7 +655,7 @@ jobs:
             *) echo "::error::HELPERS_IN is $HELPERS_IN"; exit 1 ;;
           esac
           python -I "$RELEASE_TOOLS/make-release-zip.py" --build-dir "$BUILD" --out "$DIST" --stage "$STAGE" \
-            --commit "$GITHUB_SHA" --tag "$TAG" --velopack on "${no_bundle[@]}" "${helpers[@]}"
+            --commit "$GITHUB_SHA" --tag "$TAG" --velopack on "${no_bundle[@]}" "${helpers[@]}" "${media[@]}"
 
       # The Setup.exe's icon: the copy the build job handed over (velopack-pack.json names a
       # file of the build job's source tree, which the configure step wrote). Its place is

@@ -39,6 +39,9 @@
     <binding key="" mask="none" controller="axis_turn_right" command="turn_right"/>
     <binding key="" mask="none" controller="axis_look_up" command="pitch_forward"/>
     <binding key="" mask="none" controller="axis_look_down" command="pitch_backward"/>
+    <!-- plus: borderless fullscreen in and out, Alt+Enter (plus/windowmode; a global key). The key settings list no first person row: changing the third person row alone leaves this one as it is; "Apply to all" there changes or removes it too -->
+    <binding key="ENTER" mask="ALT" command="window_borderless_toggle"/>
+    <!-- /plus -->
   </first_person>
   <third_person>
     <binding key="A" mask="NONE" command="turn_left"/>
@@ -128,6 +131,8 @@
     <binding key="J" mask="NONE" command="camera_path_play"/>
     <!-- the photo screen in and out (plus/photoscreen; a global key) -->
     <binding key="F12" mask="NONE" command="photo_screen_toggle"/>
+    <!-- borderless fullscreen in and out, Alt+Enter (plus/windowmode; a global key) -->
+    <binding key="ENTER" mask="ALT" command="window_borderless_toggle"/>
     <!-- /plus -->
 
     <binding key="" mask="NONE" mouse="MMB" command="toggle_voice"/>
@@ -222,6 +227,8 @@
     <binding key="J" mask="NONE" command="camera_path_play"/>
     <!-- the photo screen in and out (plus/photoscreen; a global key) -->
     <binding key="F12" mask="NONE" command="photo_screen_toggle"/>
+    <!-- borderless fullscreen in and out, Alt+Enter (plus/windowmode; a global key) -->
+    <binding key="ENTER" mask="ALT" command="window_borderless_toggle"/>
     <!-- /plus -->
 
     <binding key="" mask="NONE" mouse="MMB" command="toggle_voice"/>
@@ -255,6 +262,8 @@
 
     <!-- plus: the photo screen in and out while editing the appearance too (plus/photoscreen; a global key) -->
     <binding key="F12" mask="NONE" command="photo_screen_toggle"/>
+    <!-- borderless fullscreen in and out, Alt+Enter (plus/windowmode; a global key) -->
+    <binding key="ENTER" mask="ALT" command="window_borderless_toggle"/>
     <!-- /plus -->
 
     <binding key="" mask="NONE" mouse="MMB" command="voice_follow_key"/>
@@ -307,6 +316,8 @@
     <!-- /plus -->
     <!-- plus: the photo screen in and out while flying too (plus/photoscreen; a global key) -->
     <binding key="F12" mask="NONE" command="photo_screen_toggle"/>
+    <!-- borderless fullscreen in and out, Alt+Enter (plus/windowmode; a global key) -->
+    <binding key="ENTER" mask="ALT" command="window_borderless_toggle"/>
     <!-- /plus -->
 
     <binding key="ENTER" mask="NONE" command="start_chat"/>

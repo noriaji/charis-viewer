@@ -1,0 +1,28 @@
+<rml>
+<!-- The media parts band at the login screen (plus/mediapack/mediapackui.cpp Band, research/415 3.1.1). Its words are "[[name]]":
+     the <string>s of panel_plus_mediapack_band.xml (en, ja). The ids the C++ uses: text (the question: put in by the code), the
+     buttons btn_get btn_later btn_more btn_never btn_close, the details (details; row_browser / row_stream with chk_browser /
+     chk_stream and their words lbl_browser / lbl_stream; chk_auto). The classes are charis.rcss's ".mp-*". -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+</head>
+<body class="bare">
+    <div class="mp-bar">
+        <div class="mp-row">
+            <div id="text" class="mp-text"></div>
+            <button id="btn_get" title="[[tip_get]]">[[btn_get]]</button>
+            <button id="btn_later" title="[[tip_later]]">[[btn_later]]</button>
+            <button id="btn_more" title="[[tip_more]]">[[btn_more]]</button>
+            <button id="btn_never" title="[[tip_never]]">[[btn_never]]</button>
+            <button id="btn_close" class="mp-x" title="[[tip_close]]">&#215;</button>
+        </div>
+        <div id="details" class="mp-details hidden">
+            <div id="row_browser" class="mp-check hidden"><input type="checkbox" id="chk_browser" checked="checked"/><label for="chk_browser" id="lbl_browser"></label></div>
+            <div id="row_stream" class="mp-check hidden"><input type="checkbox" id="chk_stream" checked="checked"/><label for="chk_stream" id="lbl_stream"></label></div>
+            <div class="mp-check"><input type="checkbox" id="chk_auto"/><label for="chk_auto" title="[[chk_auto]]">[[chk_auto]]</label></div>
+            <div class="mp-where" title="[[where]]">[[where]]</div>
+        </div>
+    </div>
+</body>
+</rml>

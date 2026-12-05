@@ -2,6 +2,7 @@
 <menu label="Charis" name="plus_menu_items">
 	<menu_item_check label="撮影ツール" name="PhotoTools"/>
 	<menu_item_check label="撮影モード（画面全体を撮影用に）" name="PhotoScreen"/>
+	<menu_item_check label="ボーダーレス全画面（既定のキー: Alt+Enter）" name="BorderlessFullscreen"/>
 	<menu_item_check label="簡易設定" name="QuickPreferences"/>
 	<menu_item_call label="Charis の設定…" name="PrefsCharis"/>
 	<menu_item_call label="すべての別窓を元に戻す" name="DetachReturnAll"/>
@@ -14,7 +15,9 @@
 	<menu_item_check label="字幕（ボイスを文字にする）" name="Subtitle"/>
 	<menu_item_check label="ローカルメッシュ（手元のメッシュを貼って見る）" name="LocalMesh"/>
 	<menu_item_check label="保護したフォルダ（削除・移動できないフォルダ）" name="ProtectedFolders"/>
+	<menu_item_check label="お気に入り（インベントリのお気に入りを別ウィンドウで）" name="FavoritesWindow"/>
 	<menu_item_check label="チャットのキーワード通知" name="Keywords"/>
+	<menu_item_check label="容姿（新しい窓）" name="PlusOutfits"/>
 	<menu_item_check label="区画の天候…" name="ParcelWeather"/>
 	<menu label="ルック（色合い）" name="Look">
 		<menu_item_check label="なし" name="LookNone"/>

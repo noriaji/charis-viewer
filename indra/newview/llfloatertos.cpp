@@ -45,6 +45,30 @@
 #include "llstartup.h"              // login_alert_done
 #include "llcorehttputil.h"
 #include "llfloaterreg.h"
+#include "plus/mediapack/mediapackui.h" // <plus> mediapack (research/415) </plus>
+
+// <plus> mediapack (research/415 3.4): the terms window while the browser part is missing. With the words over the view (the
+// guide) the box is usable: the user reads the terms in the standard browser and ticks it on their own word. Where the guide
+// cannot be shown (a safe start, RmlUi that did not start) the official window for a viewer that cannot show the page is used:
+// its sentence about going to the web site (external_tos_required) instead of the view, and the box stays off as there.
+static void plusTermsWithoutBrowser(LLFloaterTOS& tos, LLMediaCtrl& web_browser)
+{
+    if (plus::mediapack::ui::attachGuide(web_browser, tos.getString("real_url")))
+    {
+        tos.updateAgreeEnabled(true);
+        return;
+    }
+    if (LLTextBox* header = tos.getChild<LLTextBox>("tos_heading"))
+    {
+        header->setVisible(false);
+    }
+    if (LLTextBox* external_prompt = tos.getChild<LLTextBox>("external_tos_required"))
+    {
+        external_prompt->setVisible(true);
+    }
+    web_browser.setVisible(false);
+}
+// </plus>
 
 LLFloaterTOS::LLFloaterTOS(const LLSD& data)
 :   LLModalDialog( data["message"].asString() ),
@@ -108,6 +132,17 @@ bool LLFloaterTOS::postBuild()
             // All links from tos_html should be opened in external browser
             media_plugin->setOverrideClickTarget("_external");
         }
+        // <plus> mediapack (research/415 3.4): without the browser part the terms cannot be shown here and the page would never
+        // finish loading, so the box could not be ticked. The words over the view offer the part and the terms in the standard
+        // browser (the address is given here, the view's own is a data: page); the box is ticked on the user's own word that they
+        // have read them (the official window does the same when the site is not reachable: setSiteIsAlive(false)). Where the words
+        // cannot be shown (a safe start, RmlUi that did not start) the official window for a viewer that cannot show the page is
+        // used: its sentence about going to the web site (external_tos_required) instead of the view.
+        if (plus::mediapack::ui::browserMissing())
+        {
+            plusTermsWithoutBrowser(*this, *web_browser);
+        }
+        // </plus>
 #endif
     }
 
@@ -162,6 +197,19 @@ LLFloaterTOS::~LLFloaterTOS()
 // virtual
 void LLFloaterTOS::draw()
 {
+    // <plus> mediapack (research/415 3.4): the window was built with the browser part Ready (postBuild switched the box off and
+    // waits for the page), and the part went missing later (a browser that failed to start: Corrupt, or removed): the page will
+    // never load, so the same words as at postBuild (or the official external_tos_required where they cannot be shown). Only while
+    // the view is shown; one cheap look per frame.
+    if (hasChild("tos_html") && getChildView("tos_html")->getVisible() && plus::mediapack::ui::browserMissing())
+    {
+        LLCheckBoxCtrl* agree = getChild<LLCheckBoxCtrl>("agree_chk");
+        if (agree && !agree->getEnabled())
+        {
+            plusTermsWithoutBrowser(*this, *getChild<LLMediaCtrl>("tos_html"));
+        }
+    }
+    // </plus>
     // draw children
     LLModalDialog::draw();
 }
@@ -228,6 +276,17 @@ void LLFloaterTOS::handleMediaEvent(LLPluginClassMedia* /*self*/, EMediaEvent ev
         if(!mLoadingScreenLoaded)
         {
             mLoadingScreenLoaded = true;
+            // <plus> mediapack (research/415 3.4): a browser that came after the window was built (the part was just installed from
+            // the words over the view) has not been told that the links of the terms open in the standard browser (postBuild did it
+            // only for a plugin that was there already). The same call, once, at the first page.
+            if (LLMediaCtrl* terms = findChild<LLMediaCtrl>("tos_html"))
+            {
+                if (LLPluginClassMedia* terms_plugin = terms->getMediaPlugin())
+                {
+                    terms_plugin->setOverrideClickTarget("_external");
+                }
+            }
+            // </plus>
             std::string url(getString("real_url"));
 
             LLHandle<LLFloater> handle = getHandle();

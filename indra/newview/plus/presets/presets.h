@@ -27,6 +27,8 @@
 #ifndef PLUS_PRESETS_PRESETS_H
 #define PLUS_PRESETS_PRESETS_H
 
+#include "llsd.h"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -67,6 +69,32 @@ namespace plus::presets
     // Charis settings the quality levels set (the "Plus..." lines and RenderOITMode of
     // featuretable.txt's "all"), so loading a saved preset leaves none of the level before.
     void addPresetControlNames(std::vector<std::string>& names);
+
+    // research/432: the viewer's weather that the quality levels once set (PlusSnowAccumulate, PlusRainWetAll,
+    // PlusRainEaves) is the user's now, and a graphics preset saved before holds it (addPresetControlNames took every
+    // "Plus..." line of featuretable.txt's "all"). Held around LLPresetsManager::loadPreset()'s read of a graphics
+    // preset: putBack() (and the end of its scope) puts back what the file changed of them as it was, the saved value
+    // and an unsaved one over it (a test value of the MCP tools). A camera preset (graphics_preset false): nothing.
+    class UserSettingsKept
+    {
+    public:
+        explicit UserSettingsKept(bool graphics_preset);
+        ~UserSettingsKept();
+        UserSettingsKept(const UserSettingsKept&) = delete;
+        UserSettingsKept& operator=(const UserSettingsKept&) = delete;
+
+        // A second call (the destructor's) does nothing.
+        void putBack();
+
+    private:
+        struct Kept
+        {
+            std::string name;
+            LLSD        value;  // in use
+            LLSD        saved;  // the saved value under it
+        };
+        std::vector<Kept> mKept;
+    };
 
     // After settings were brought over (plus/importsettings): the official "Preset in use"
     // (PresetGraphicActive) naming a copy of a retired Charis preset ("Charis ...") that is

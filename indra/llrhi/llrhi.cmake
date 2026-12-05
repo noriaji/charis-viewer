@@ -24,6 +24,7 @@ set(llrhi_SOURCE_FILES
     ${CMAKE_CURRENT_LIST_DIR}/llrhishaderdump.cpp
     ${CMAKE_CURRENT_LIST_DIR}/llrhiskinfill.cpp
     ${CMAKE_CURRENT_LIST_DIR}/llrhiskinsss.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/llrhisnow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/llrhissgi.cpp
     ${CMAKE_CURRENT_LIST_DIR}/llrhissr.cpp
     ${CMAKE_CURRENT_LIST_DIR}/llrhitaa.cpp
@@ -60,6 +61,7 @@ set(llrhi_HEADER_FILES
     ${CMAKE_CURRENT_LIST_DIR}/llrhishaderdump.h
     ${CMAKE_CURRENT_LIST_DIR}/llrhiskinfill.h
     ${CMAKE_CURRENT_LIST_DIR}/llrhiskinsss.h
+    ${CMAKE_CURRENT_LIST_DIR}/llrhisnow.h
     ${CMAKE_CURRENT_LIST_DIR}/llrhissgi.h
     ${CMAKE_CURRENT_LIST_DIR}/llrhissr.h
     ${CMAKE_CURRENT_LIST_DIR}/llrhitaa.h

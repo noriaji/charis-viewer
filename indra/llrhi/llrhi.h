@@ -48,8 +48,16 @@ namespace LLRHI
     // Hook: called by LLGLManager::shutdownGL() (viewer exit, context switch).
     void onGLShutdown();
     // fast-exit (research/276): the exit that does not take the viewer apart saves what the Vulkan
-    // side keeps on disk (the pipeline keys and the pipeline cache) and joins no thread.
+    // side keeps on disk (the pipeline keys and the pipeline cache) and joins no thread. Since research/425 it
+    // also waits for the driver to come idle, with limits: it returns as soon as the present thread and the GPU are
+    // idle; when they are not it waits until the limit (500 ms for the presents; 1 s for the GPU, skipped when a
+    // present did not return) and returns anyway.
     void onFastExit();
+    // fast-exit (research/425): the window is about to be hidden. No present reaches the driver from here (a
+    // present into a hidden window can stay inside the driver for good, and no image is acquired), and one
+    // already under way is waited for, 500 ms at most. True when none is under way any more; false when the
+    // wait ran out (the caller arms the exit guard: the main loop may block on the queue later).
+    bool onExitWindowHide();
 
     // research/207 T3: the GPU that renders, as LLGLManager::initGL fills
     // gGLManager from it (no GL strings or limits to ask). The strings keep
@@ -167,6 +175,16 @@ namespace LLRHI
     //   a refusal before logging starts is held until envLoggingStarts()
     //   (LLRHI::onGLFunctionsLoaded) logs it.
     bool envDefaultOn(const char* name);
+    // fullbright-diag3 (research/419): what the viewer is drawing now (program, view...), for the
+    // vertex pool's diagnostic lines while LLRHI_SCENE_FULLBRIGHT_DIAG is on (set by
+    // plus/fullbrightdiag; null: nothing to say). Main thread; the text lives until the next call.
+    extern const char* (*sDiagDrawContext)();
+    // fullbright-diag3 fix (research/419): LLRHI_SCENE_FULLBRIGHT_FIX, read once; on unless "off" or
+    // "0". On: LLVertexBuffer's colour attribute that reads the glow array names it as its source
+    // (the pool keeps it in the glow's stream, not in the colour's), and a scene record is drawn
+    // from its place only when each array it reads was copied there from where it reads it
+    // (SceneRecordDesc::streams).
+    extern const bool sSceneStreamFix;
     bool envSet(const char* name);
     bool envIs(const char* name, const char* value);
     bool envUnset(const char* name);
@@ -1259,12 +1277,20 @@ namespace LLRHI
             // streamShift() (they test sVBSourceStreams), by the attribute pool, the draw runs, draw lists,
             // the scene, the probe lists' stream tables and the draw list's attribute compare.
             static constexpr U32 SOURCE_AS_LOCATION = 0xffffffffu;
+            // fullbright-diag3 fix (research/419): LLVertexBuffer::AttributeType's colour and glow
+            // (llvertexbuffer.cpp checks them): the colour's location may read the glow array.
+            static constexpr U32 LOCATION_COLOR = 6;
+            static constexpr U32 LOCATION_EMISSIVE = 7;
             U32 source = SOURCE_AS_LOCATION;
             U32 source_offset = 0;
             // The pool stream's key (the location where the pool keeps streams by location), and the bytes
             // to add to the stream's binding offset.
             U32 streamKey() const { return sVBSourceStreams && source != SOURCE_AS_LOCATION ? source : location; }
             U32 streamShift() const { return sVBSourceStreams && source != SOURCE_AS_LOCATION ? source_offset : 0; }
+            // fullbright-diag3 fix: the colour's key holds the glow array this attribute reads (it names
+            // the glow as its source, but its key is the location: no source streams). The pool marks
+            // such a copy (glow_as_color) and the scene's records ask for it (SceneStreams).
+            bool colorFromGlow() const { return streamKey() == LOCATION_COLOR && source == LOCATION_EMISSIVE; }
         };
         static constexpr U32 MAX_ATTRIBUTES = 16;
         U32 vertex_buffer = 0;      // GL buffer names
@@ -1621,15 +1647,35 @@ namespace LLRHI
     // flips it, from the next session on): only the avatars' alpha is drawn
     // into the lists everywhere. The alpha drawn after sOITWorld becomes
     // nodes only at pixels with avatar nodes, and elsewhere blends into the
-    // target as without OIT. Off by default: full OIT is the default
-    // (RenderOITMode 2 in settings.xml and the beautiful preset; the light
-    // and standard presets choose hybrid; research/55).
+    // target as without OIT. Off by default here: the setting RenderOITMode
+    // decides (settings.xml: 3, auto, which is full OIT and hybrid where the
+    // lists would run out of room, research/418; featuretable.txt: 3 for the
+    // quality levels from MidHigh up, 1, hybrid, for Low to Mid and the
+    // official comparison; research/55).
     extern bool sOITHybrid;
-    // The user's mode (RenderOITMode): 0 off, 1 hybrid, 2 full OIT. Sets
-    // sOIT and sOITHybrid, except one whose env var (LLRHI_OIT,
-    // LLRHI_OIT_HYBRID) is set: that one stays as the env var and its cue
-    // toggle make it. Main thread, outside a frame's draws (a session reads
-    // both when it begins).
+    // Auto OIT (RenderOITMode 3, research/418; LLRHI_OIT_AUTO=0 makes it
+    // full, LLRHI_OIT_HYBRID set switches it off): the sessions are full
+    // while the backend finds the lists fit, and hybrid (the alpha pool asks
+    // sOITAutoHybrid when it begins a session) where they would not. Not
+    // set while a snapshot takes full OIT. Main thread, as sOITHybrid.
+    extern bool sOITAuto;
+    // Set by the Vulkan backend: whether the next session of auto OIT is
+    // hybrid. Reads the node counts that came back first (what sOITBegin
+    // would do), so the pool calls it before sOITBegin. Null: no backend
+    // (then auto is full).
+    extern bool (*sOITAutoHybrid)();
+    // Set by the Vulkan backend: back to full, as at the start (setOITMode
+    // calls it when auto is switched on or off).
+    extern void (*sOITAutoReset)();
+    // Set by the Vulkan backend: a snapshot ended (LLSnapshotFullOIT's destructor). Ends the hybrid flag a
+    // snapshot that ran out of nodes set for its own tiles.
+    extern void (*sOITAutoSnapshotEnd)();
+    // The user's mode (RenderOITMode): 0 off, 1 hybrid, 2 full OIT, 3 auto.
+    // Sets sOIT, sOITHybrid and sOITAuto, except one whose env var
+    // (LLRHI_OIT, LLRHI_OIT_HYBRID) is set: that one stays as the env var and
+    // its cue toggle make it (and a set LLRHI_OIT_HYBRID leaves auto off).
+    // Main thread, outside a frame's draws (a session reads them when it
+    // begins).
     void setOITMode(U32 mode);
     // LLRHI_OIT is set and keeps OIT off (0, empty; plus/safemode sets 0):
     // neither the settings nor a snapshot's full OIT turn it on (oit.toggle,
@@ -1947,6 +1993,10 @@ namespace LLRHI
     // while a frame is recorded, with a framebuffer bound that does not hold
     // gl_texture. False: not shown this frame. Set by the Vulkan backend.
     extern bool (*sPresentWindow)(void* window, U32 gl_texture, U32 width, U32 height);
+    // overlay-change-only (research/427): whether the window's last picture was lost on its way to the screen
+    // (an empty new swapchain, a frame skipped, a failed present): its UI shows it again even if unchanged.
+    // True for a window without a swapchain yet.
+    extern bool (*sWindowPictureLost)(void* window);
     // The window is about to be destroyed: its swapchain and copy go first
     // (waits for the GPU). Main thread. Set by the Vulkan backend.
     extern void (*sForgetWindow)(void* window);
@@ -1999,7 +2049,7 @@ namespace LLRHI
     // --- Periodic diagnostics lines (fix-logcache) --------------------------
     // The lines written every few seconds whatever happens: the VKPerf report
     // (every 5 s, 4-6 KB), the bindless table, RHIShadow, "VKPerf Skin:", the
-    // J2C decode totals, the ocean's shore field. On for development starts:
+    // J2C decode totals. On for development starts:
     // LLRHI_VK_PERF or LLRHI_CUE_DIR set (tools/launch.ps1 and daily.ps1 always
     // set LLRHI_CUE_DIR), or LLRHI_PERIODIC_LOGS=1; LLRHI_PERIODIC_LOGS=0 turns
     // them off there too; periodiclogs.toggle flips it (not the J2C totals:
@@ -2118,6 +2168,11 @@ namespace LLRHI
     // does not wait for the display (VSync off): with VSync, frame pacing reads
     // the presents right away.
     extern bool sPresentThread;
+    // LLRHI_PRESENT_MAIN_LAST (on unless 0; presentmainlast.toggle flips it; research/426): in a frame that
+    // presents other (detached) windows, their presents go first and the main window's last, so the last present
+    // of the frame is the main window's (the NVIDIA overlay, Alt+Z, seems to draw on the last present's swapchain).
+    // Frames without other windows are unchanged. Off: the main window's present first, as before.
+    extern bool sPresentMainLast;
     // LLRHI_SUBMIT_LANE (off unless set; submitlane.toggle flips it; research/393 E1): the end of frame's
     // vkQueueSubmit goes to that present thread too (submit, then present, in that order), so the frame's
     // thread does not pay for the driver's submit. Only when the present thread takes the main window's

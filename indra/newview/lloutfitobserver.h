@@ -50,7 +50,8 @@ public:
 
     void addBOFChangedCallback(const signal_t::slot_type& cb) { mBOFChanged.connect(cb); }
 
-    void addCOFChangedCallback(const signal_t::slot_type& cb) { mCOFChanged.connect(cb); }
+    // <plus> invexplorer: the connection is returned (a gallery that is told again and again keeps one, research/415) </plus>
+    boost::signals2::connection addCOFChangedCallback(const signal_t::slot_type& cb) { return mCOFChanged.connect(cb); } // <plus> invexplorer (research/415) </plus>
 
     void addCOFSavedCallback(const signal_t::slot_type& cb) { mCOFSaved.connect(cb); }
 

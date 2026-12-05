@@ -41,7 +41,18 @@ Firestorm Viewer (Phoenix Firestorm Project), GNU LGPL 2.1 only:
   - Quick Preferences (WoLf Loonie, Zi Ree, Ansariel Hiller, Cinder Biscuits)
   - Area Search (Techwolf Lupindo; menu by Ansariel Hiller)
   - Radar (Ansariel Hiller, Arrehn Oberlander)
-  - Contact sets (Greg Hendrickson / LordGregGreg Back, Cinder Roxley)
+  - Contact sets (Greg Hendrickson / LordGregGreg Back, Cinder Roxley; the
+    places the official files call them from: plus/contactsethooks/ORIGIN.md)
+  - group titles by region (Ansariel Hiller; The Phoenix Firestorm Project,
+    Inc.; plus/grouptitles/ORIGIN.md)
+  - Clear Inventory Cache (Ansariel Hiller, Zi Ree; FIRE-22353; rewritten,
+    following Firestorm; plus/invcache/ORIGIN.md)
+  - temporary derender (Ansariel Hiller, Nicky Dasmijn; rewritten; the origin
+    is in the comments of plus/derender/derender.cpp)
+  - attachments kept through teleports and region crossings (Ansariel Hiller;
+    FIRE-12004; the refresh of the attachments from the Catznip viewer; the
+    origin is in the comments of plus/lostattach/lostattach.h)
+  - the chat bar follows Firestorm's chat bar (plus/chatbar)
   - chat keyword alerts (The Phoenix Firestorm Project, Inc.)
   - Local Mesh (Vaalith Jinn; glTF importer by Beq Janus)
   - Protect folder (Ansariel Hiller)
@@ -58,6 +69,12 @@ Firestorm Viewer (Phoenix Firestorm Project), GNU LGPL 2.1 only:
     Phoenix Firestorm Project, Inc.; Firestorm commit 47f2f32fdf); the
     origin is in the comments of
     skins/default/xui/en/floater_plus_prefs_graphics_advanced.xml
+  - the toolbars' context menu (alignment, button size and lock) follows
+    Firestorm's toolbar menu; the origin is in the "toolbar-menu" comments of
+    indra/llui/lltoolbar.cpp / .h, skins/default/xui/en/menu_toolbars.xml and
+    the other files marked "toolbar-menu"
+  - the picture tooltips of inventory folders and items (Ansariel, TJ;
+    FIRE-33356, FIRE-33285; plus/invthumbtip/ORIGIN.md)
   Some icons and data files come with them unchanged (the AO toolbar icon, the
   poser's icons and hand presets; listed in ORIGIN.md / SOURCE.md).
   The copyright lines of the Firestorm files are kept in every file made from
@@ -266,8 +283,9 @@ Agreement, for the poser's Motion Between Poses:
 Vulkan-Headers (Khronos Group), Apache License 2.0 or MIT:
   Copyright 2015-2026 The Khronos Group Inc.
   SPDX-License-Identifier: Apache-2.0 OR MIT
-  The Vulkan loader (vulkan-1.dll) is not shipped: it comes with the graphics
-  driver.
+  The viewer's own Vulkan loader (vulkan-1.dll) is not shipped: it comes with
+  the graphics driver. The browser media pack carries the copy that belongs to
+  CEF, in llplugin/.
 
 glslang (Khronos Group), linked statically (glslang, MachineIndependent,
 GenericCodeGen, OSDependent, SPIRV, glslang-default-resource-limits). Its files carry the BSD 3-clause notice
@@ -417,6 +435,8 @@ Versions as built (packages-info.txt, shown under About > Licenses).
 ------------------------------------------------------------------------------
 Chromium Embedded Framework (CEF) 139.0.40 with Chromium 139.0.7258.139
 (llplugin/libcef.dll and the files beside it), BSD 3-clause:
+Not in the viewer's download: it comes in the separate browser media pack,
+which the viewer fetches from github.com when you agree.
 ------------------------------------------------------------------------------
 
 // Copyright (c) 2008-2020 Marshall A. Greenblatt. Portions Copyright (c)
@@ -1057,6 +1077,8 @@ also licenses/vlc.txt. VLC runs in a separate process (media_plugin_libvlc)
 and is not linked into the viewer. Its source:
 https://www.videolan.org/vlc/download-sources.html and
 https://code.videolan.org/videolan/vlc (version 3.0.21)
+VLC is not in the viewer's download: it comes in the separate music and video
+media pack, which the viewer fetches from github.com when you agree.
 ------------------------------------------------------------------------------
 
                     GNU GENERAL PUBLIC LICENSE

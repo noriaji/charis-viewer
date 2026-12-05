@@ -24,6 +24,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus/fastexit/fastexit.h"
+#include "plus/fastexit/exitwatch.h"
 
 #include "llaudioengine.h"
 #include "llviewercontrol.h"
@@ -31,6 +32,7 @@
 #include "llviewerwindow.h"
 #include "llvoiceclient.h"
 #include "llwindow.h"
+#include "llrhi.h"
 
 #include <cstdlib>
 
@@ -87,6 +89,17 @@ void commit()
         return;
     }
     sHidden = true;
+    // research/425: no present is made into the window from here, and the one under way is waited for (500 ms at most)
+    // before it goes away: a present into a hidden window could stay inside the driver, and the process with it.
+    // When it does not come back in that time it holds the queue: the main loop may block on it later (a submit,
+    // a texture upload), and only the guard (a thread that ends the process after 45 s) reaches TerminateProcess then.
+    const bool presents_idle = LLRHI::onExitWindowHide();
+    if (!presents_idle)
+    {
+        LL_WARNS("Plus") << "Fast exit: a present did not return in time before the window was hidden: the exit guard decides" << LL_ENDL;
+    }
+    // Always armed at the commit (a stop between here and fastExit is covered too); the cost is one thread asleep.
+    plus::exitwatch::armGuard(!presents_idle);
     if (gViewerWindow && gViewerWindow->getWindow())
     {
         gViewerWindow->getWindow()->hide();

@@ -84,6 +84,8 @@ LLPanelOutfitsInventory::~LLPanelOutfitsInventory()
     mGearMenuConnection.disconnect();
     mSortMenuConnection.disconnect();
     mTrashMenuConnection.disconnect();
+    mFoldersBtnConnection.disconnect(); // <plus> outfit-hierarchy </plus>
+    mFoldersSettingConnection.disconnect(); // <plus> outfit-hierarchy </plus>
 }
 
 // virtual
@@ -283,6 +285,34 @@ void LLPanelOutfitsInventory::setMenuButtons(LLMenuButton* gear_menu, LLMenuButt
     mTrashMenuConnection = mTrashBtn->setClickedCallback(boost::bind(&LLPanelOutfitsInventory::onTrashButtonClick, this));
 }
 
+// <plus> outfit-hierarchy
+void LLPanelOutfitsInventory::setFoldersButton(LLButton* folders_btn, LLPanel* folders_btn_panel)
+{
+    mFoldersBtn = folders_btn;
+    mFoldersBtnPanel = folders_btn_panel;
+
+    mFoldersBtnConnection.disconnect();
+    mFoldersSettingConnection.disconnect();
+    mFoldersBtnConnection = mFoldersBtn->setClickedCallback([](LLUICtrl*, const LLSD&)
+    {
+        gSavedSettings.setBOOL("OutfitListShowFolders", !gSavedSettings.getBOOL("OutfitListShowFolders"));
+    });
+    if (LLControlVariable* ctrl = gSavedSettings.getControl("OutfitListShowFolders"))
+    {
+        mFoldersSettingConnection = ctrl->getSignal()->connect(boost::bind(&LLPanelOutfitsInventory::updateFoldersButton, this));
+    }
+    updateFoldersButton();
+}
+
+// The icon shows the view the click switches to, as the view mode button of the inventory does
+void LLPanelOutfitsInventory::updateFoldersButton()
+{
+    if (!mFoldersBtn) return;
+    static LLCachedControl<bool> show_folders(gSavedSettings, "OutfitListShowFolders", true);
+    mFoldersBtn->setImageOverlay(show_folders ? "Single_Folder_Mode" : "Multi_Folder_Mode");
+}
+// </plus>
+
 void LLPanelOutfitsInventory::updateListCommands()
 {
     bool trash_enabled = isActionEnabled("delete");
@@ -374,6 +404,12 @@ void LLPanelOutfitsInventory::onTabChange()
     {
         mTrashMenuPanel->setVisible(mActivePanel->getTrashMenuVisible());
     }
+    // <plus> outfit-hierarchy
+    if (mFoldersBtnPanel)
+    {
+        mFoldersBtnPanel->setVisible(isOutfitsListPanelActive());
+    }
+    // </plus>
 
     updateVerbs();
 }

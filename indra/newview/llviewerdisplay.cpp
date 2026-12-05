@@ -111,6 +111,7 @@
 #include "plus/rlv/rlvhooks.h"
 #include "plus/avatarrefl/avatarrefl.h"
 #include "plus/rain/rain.h"
+#include "plus/snow/snow.h"
 #include "plus/temporal/temporal.h"
 #include "plus/temporal/motion.h"
 #include "plus/lostattach/lostattach.h"
@@ -945,6 +946,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 // wet look), drawn again when the camera has moved or a few seconds have passed
                 plus::rain::renderOverhead(*LLViewerCamera::getInstance());
                 // </plus>
+                // <plus> snow (plus/snow, research/403): the snow's own overhead map and the height field built from it
+                // and the snow's mesh's rings (while snow lies and PlusSnowHeight is above 0; LLRHI_SNOW_HEIGHT overrides it)
+                plus::snow::update(*LLViewerCamera::getInstance());
+                // </plus>
                 // <plus> frame cost detail (research/113, LLRHI_FRAME_COST=2)
                 LLRHI::cpuDetailMark("pre-gbuffer impostors"); // the shadow segment ends: impostors, then on to the G-buffer
                 // </plus>
@@ -1155,6 +1160,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             if (render_depth_pre_pass)
             {
                 gGL.setColorMask(false, false);
+                LLGLEnable cull(GL_CULL_FACE); // <plus> the G-buffer pass culls (renderGeomDeferred); the pre-pass wrote the back faces' depth too, so the sky behind a plane seen from behind was never drawn (magenta, research/419) </plus>
 
                 constexpr U32 types[] = {
                     LLRenderPass::PASS_SIMPLE,
@@ -1658,6 +1664,9 @@ void render_ui(F32 zoom_factor, int subfield)
     // apply gamma correction and post effects
     gPipeline.renderFinalize();
     LLRHI::gpuMark("ui");
+    // <plus> snow (plus/snow): the chain's textures in a corner (LLRHI_SNOW_VIEW), to look at
+    plus::snow::renderView();
+    // </plus>
 
     {
         LLGLState::checkStates();

@@ -72,6 +72,24 @@ namespace LLInitParam
         declare("right",    SIDE_RIGHT);
         declare("top",      SIDE_TOP);
     }
+
+    // <plus> toolbar-menu: the names toolbars.xml uses (Firestorm's)
+    void TypeValues<Alignment>::declareValues()
+    {
+        declare("left",     ALIGN_START);
+        declare("top",      ALIGN_START);
+        declare("center",   ALIGN_CENTER);
+        declare("right",    ALIGN_END);
+        declare("bottom",   ALIGN_END);
+    }
+
+    void TypeValues<LayoutStyle>::declareValues()
+    {
+        declare("none",     LAYOUT_STYLE_NONE);
+        declare("equalize", LAYOUT_STYLE_EQUALIZE);
+        declare("fill",     LAYOUT_STYLE_FILL);
+    }
+    // </plus>
 }
 
 LLToolBar::Params::Params()
@@ -88,7 +106,11 @@ LLToolBar::Params::Params()
     pad_bottom("pad_bottom"),
     pad_between("pad_between"),
     min_girth("min_girth"),
-    button_panel("button_panel")
+    button_panel("button_panel"),   // <plus> toolbar-menu </plus>
+    // <plus> toolbar-menu
+    layout_style("layout_style", LLToolBarEnums::LAYOUT_STYLE_NONE),
+    alignment("alignment", LLToolBarEnums::ALIGN_CENTER)
+    // </plus>
 {}
 
 LLToolBar::LLToolBar(const LLToolBar::Params& p)
@@ -118,7 +140,11 @@ LLToolBar::LLToolBar(const LLToolBar::Params& p)
     mButtonRemoveSignal(nullptr),
     mDragAndDropTarget(false),
     mCaretIcon(nullptr),
-    mCenterPanel(nullptr)
+    mCenterPanel(nullptr),   // <plus> toolbar-menu </plus>
+    // <plus> toolbar-menu
+    mAlignment(p.alignment),
+    mLayoutStyle(p.layout_style)
+    // </plus>
 {
     mButtonParams[LLToolBarEnums::BTNTYPE_ICONS_WITH_TEXT] = p.button_icon_and_text;
     mButtonParams[LLToolBarEnums::BTNTYPE_ICONS_ONLY] = p.button_icon;
@@ -151,9 +177,22 @@ void LLToolBar::createContextMenu()
         LLUICtrl::EnableCallbackRegistry::ScopedRegistrar enable_reg;
         enable_reg.add("Toolbars.CheckSetting", boost::bind(&LLToolBar::isSettingChecked, this, _2));
 
+        // <plus> toolbar-menu: alignment for every bar; button size only for a horizontal one
+        commit_reg.add("Toolbars.SetAlignment", boost::bind(&LLToolBar::onAlignmentChanged, this, _2));
+        enable_reg.add("Toolbars.CheckAlignment", boost::bind(&LLToolBar::isAlignment, this, _2));
+        const bool horizontal = (getOrientation(mSideType) == LLLayoutStack::HORIZONTAL);
+        if (horizontal)
+        {
+            commit_reg.add("Toolbars.SetLayoutStyle", boost::bind(&LLToolBar::onLayoutStyleChanged, this, _2));
+            enable_reg.add("Toolbars.CheckLayoutStyle", boost::bind(&LLToolBar::isLayoutStyle, this, _2));
+        }
+        // </plus>
+
         // Create the context menu
         llassert(LLMenuGL::sMenuContainer != NULL);
-        LLContextMenu* menu = LLUICtrlFactory::instance().createFromFile<LLContextMenu>("menu_toolbars.xml", LLMenuGL::sMenuContainer, LLMenuHolderGL::child_registry_t::instance());
+        // <plus> toolbar-menu: a vertical bar has its own menu file
+        LLContextMenu* menu = LLUICtrlFactory::instance().createFromFile<LLContextMenu>(horizontal ? "menu_toolbars.xml" : "menu_toolbars_vertical.xml", LLMenuGL::sMenuContainer, LLMenuHolderGL::child_registry_t::instance());
+        // </plus>
 
         if (menu)
         {
@@ -198,7 +237,10 @@ void LLToolBar::initFromParams(const LLToolBar::Params& p)
     border_panel_p.user_resize = false;
     border_panel_p.mouse_opaque = false;
 
-    mCenteringStack->addChild(LLUICtrlFactory::create<LLLayoutPanel>(border_panel_p));
+    // <plus> toolbar-menu: keep the two border panels (alignment shows or hides them)
+    mStartCenteringPanel = LLUICtrlFactory::create<LLLayoutPanel>(border_panel_p);
+    mCenteringStack->addChild(mStartCenteringPanel);
+    // </plus>
 
     LLLayoutPanel::Params center_panel_p;
     center_panel_p.name = "center_panel";
@@ -216,7 +258,10 @@ void LLToolBar::initFromParams(const LLToolBar::Params& p)
     mCenterPanel->setButtonPanel(mButtonPanel);
     mCenterPanel->addChild(mButtonPanel);
 
-    mCenteringStack->addChild(LLUICtrlFactory::create<LLLayoutPanel>(border_panel_p));
+    // <plus> toolbar-menu
+    mEndCenteringPanel = LLUICtrlFactory::create<LLLayoutPanel>(border_panel_p);
+    mCenteringStack->addChild(mEndCenteringPanel);
+    // </plus>
 
     for (const auto& id : p.commands)
     {
@@ -508,7 +553,7 @@ void LLToolBar::resizeButtonsInRow(std::vector<LLToolBarButton*>& buttons_in_row
     {
         if (getOrientation(mSideType) == LLLayoutStack::HORIZONTAL)
         {
-            button->reshape(button->mWidthRange.clamp(button->getRect().getWidth()), max_row_girth);
+            button->reshape(button->clampWidth(button->getRect().getWidth()), max_row_girth);   // <plus> toolbar-menu </plus>
         }
         else // VERTICAL
         {
@@ -692,12 +737,20 @@ void LLToolBar::updateLayoutAsNeeded()
 
     std::vector<LLToolBarButton*> buttons_in_row;
 
+    // <plus> toolbar-menu: fixed size / fill bar (0 = each button as wide as its label needs)
+    const S32 fixed_width = (orientation == LLLayoutStack::HORIZONTAL) ? computeFixedButtonWidth(max_length) : 0;
+    for (LLToolBarButton* button : mButtons)
+    {
+        button->mFixedWidth = fixed_width;
+    }
+    // </plus>
+
     for (LLToolBarButton* button : mButtons)
     {
         button->reshape(button->mWidthRange.getMin(), button->mDesiredHeight);
         button->autoResize();
 
-        S32 button_clamped_width = button->mWidthRange.clamp(button->getRect().getWidth());
+        S32 button_clamped_width = button->clampWidth(button->getRect().getWidth());   // <plus> toolbar-menu </plus>
         S32 button_length = (orientation == LLLayoutStack::HORIZONTAL)
                             ? button_clamped_width
                             : button->getRect().getHeight();
@@ -778,6 +831,11 @@ void LLToolBar::updateLayoutAsNeeded()
 
     // make parent fit button panel
     mButtonPanel->getParent()->setShape(mButtonPanel->getLocalRect());
+
+    // <plus> toolbar-menu: the buttons sit against the side whose border panel is hidden
+    mStartCenteringPanel->setVisible(mAlignment != LLToolBarEnums::ALIGN_START);
+    mEndCenteringPanel->setVisible(mAlignment != LLToolBarEnums::ALIGN_END);
+    // </plus>
 
     // re-center toolbar buttons
     mCenteringStack->updateLayout();
@@ -1207,7 +1265,7 @@ void LLToolBarButton::onCommit()
 
 void LLToolBarButton::reshape(S32 width, S32 height, bool called_from_parent)
 {
-    LLButton::reshape(mWidthRange.clamp(width), height, called_from_parent);
+    LLButton::reshape(clampWidth(width), height, called_from_parent);   // <plus> toolbar-menu </plus>
 }
 
 void LLToolBarButton::setEnabled(bool enabled)
@@ -1270,3 +1328,88 @@ void LLToolBar::LLCenterLayoutPanel::handleReshape(const LLRect& rect, bool by_u
         mReshapeCallback(mLocationId, r);
     }
 }
+
+// <plus> toolbar-menu: alignment and button size, from the bar's context menu (Firestorm's toolbar menu)
+void LLToolBar::setAlignment(LLToolBarEnums::Alignment alignment)
+{
+    if (mAlignment != alignment)
+    {
+        mAlignment = alignment;
+        mNeedsLayout = true;
+    }
+}
+
+void LLToolBar::setLayoutStyle(LLToolBarEnums::LayoutStyle layout_style)
+{
+    if (mLayoutStyle != layout_style)
+    {
+        mLayoutStyle = layout_style;
+        mNeedsLayout = true;
+    }
+}
+
+// The menu parameters are the names toolbars.xml uses (the TypeValues above), so the menu and the file cannot drift apart.
+bool LLToolBar::isAlignment(const LLSD& userdata)
+{
+    LLToolBarEnums::Alignment value;
+    return LLInitParam::TypeValues<LLToolBarEnums::Alignment>::getValueFromName(userdata.asString(), value)
+        && mAlignment == value;
+}
+
+void LLToolBar::onAlignmentChanged(const LLSD& userdata)
+{
+    LLToolBarEnums::Alignment value;
+    if (LLInitParam::TypeValues<LLToolBarEnums::Alignment>::getValueFromName(userdata.asString(), value))
+    {
+        setAlignment(value);
+    }
+}
+
+bool LLToolBar::isLayoutStyle(const LLSD& userdata)
+{
+    LLToolBarEnums::LayoutStyle value;
+    return LLInitParam::TypeValues<LLToolBarEnums::LayoutStyle>::getValueFromName(userdata.asString(), value)
+        && mLayoutStyle == value;
+}
+
+void LLToolBar::onLayoutStyleChanged(const LLSD& userdata)
+{
+    LLToolBarEnums::LayoutStyle value;
+    if (LLInitParam::TypeValues<LLToolBarEnums::LayoutStyle>::getValueFromName(userdata.asString(), value))
+    {
+        setLayoutStyle(value);
+    }
+}
+
+// The width every button gets in a horizontal bar, 0 = each as wide as its label needs. max_length is the room
+// updateLayoutAsNeeded() gives a row (the bar's width less both side paddings).
+// NOT a pure getter: in equalize mode it resets every button's mFixedWidth to 0, reshapes it to its minimum and
+// autoResizes it to measure the label, so it changes the buttons' state (the caller sets mFixedWidth afterwards).
+S32 LLToolBar::computeFixedButtonWidth(S32 max_length)
+{
+    const S32 count = static_cast<S32>(mButtons.size());
+    if (mLayoutStyle == LAYOUT_STYLE_NONE || count == 0)
+    {
+        return 0;
+    }
+
+    // icons only: stretching a button of a bare icon over the whole bar makes it huge, so "fill bar" acts as
+    // "equal width" there (the widest icon's size)
+    if (mLayoutStyle == LAYOUT_STYLE_FILL && mButtonType != LLToolBarEnums::BTNTYPE_ICONS_ONLY)
+    {
+        // n buttons, n - 1 gaps and the left padding fill the row without the wrap test in the layout firing
+        return llmax(1, (max_length - mPadLeft - mPadBetween * (count - 1)) / count);
+    }
+
+    // equalize: as wide as the widest label needs
+    S32 widest = 0;
+    for (LLToolBarButton* button : mButtons)
+    {
+        button->mFixedWidth = 0;
+        button->reshape(button->mWidthRange.getMin(), button->mDesiredHeight);
+        button->autoResize();
+        widest = llmax(widest, button->clampWidth(button->getRect().getWidth()));
+    }
+    return widest;
+}
+// </plus>

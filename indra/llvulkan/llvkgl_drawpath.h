@@ -26,6 +26,7 @@
 #define LL_LLVKGL_DRAWPATH_H
 
 #include "llvkgl_internal.h"
+#include "llvkgl_oitauto.h"
 #include "llrhihash.h"
 
 #if LL_GL_FUNC_POINTER
@@ -622,6 +623,7 @@ namespace llvkgl
         bool avatar_copied[OIT_SESSIONS_PER_FRAME] = {};    // hybrid: the avatar half's count was copied
         U32 avatar_draws[OIT_SESSIONS_PER_FRAME] = {};      // hybrid: the avatar half's node draws
         U64 pixels[OIT_SESSIONS_PER_FRAME] = {};            // the entry's target size (oit_begin), what an overflow there asks the rest image for
+        OITAutoKind kind[OIT_SESSIONS_PER_FRAME] = {};      // research/418: what the entry's count says to auto OIT (oit_begin; None: nothing)
     };
 
     struct OITState
@@ -670,7 +672,8 @@ namespace llvkgl
         bool active = false;
         bool hybrid = false;            // LLRHI::sOITBegin's hybrid, for the whole session
         bool world = false;             // hybrid: oit_world came (the draws now are the world's)
-        bool classic_world = false;     // hybrid: and no avatar draw made nodes: the world draws as before
+        bool classic_world = false;     // hybrid: and no avatar draw made nodes: the world draws as before (not while probing)
+        OITAutoKind kind = OITAutoKind::None;   // research/418: the session's use to auto OIT; Probe: it counts the world's alpha (OIT_FLAG_PROBE)
         S32 logged_hybrid = -1;         // the mode last logged
         U32 frame = U32_MAX;
         Texture* color = nullptr;
@@ -697,6 +700,10 @@ namespace llvkgl
         U32 peak = 0;                   // largest node count read back
         U32 overflows = 0;              // sessions whose count passed the capacity
         U32 grows = 0;
+        // research/418: auto OIT's judgement (oit_auto_step) and the report's own. Under sLock, like all of sOIT.
+        OITAutoState auto_state;
+        bool snapshot_hybrid = false;   // a snapshot's hybrid redraw (F4): oit_auto_hybrid says hybrid for it alone, not the state
+        F64 snapshot_hybrid_until = 0.0;    // oit_auto_now() seconds, after which the flag is dropped
         // Programs whose variant was made / could not be.
         U32 variants = 0, variants_failed = 0;
     };

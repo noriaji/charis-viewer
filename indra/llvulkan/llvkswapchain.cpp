@@ -110,6 +110,71 @@ namespace
         }
     }
 
+    // borderless-fse: the surface's capabilities and present modes as they are with exclusive full
+    // screen disallowed (the swapchain is made that way; some drivers offer other modes otherwise).
+    // Without VK_EXT_full_screen_exclusive: the plain calls, as before. Window-thread / create only.
+    VkResult query_surface_caps(VkPhysicalDevice gpu, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR& caps)
+    {
+#if LL_WINDOWS
+        LLVKDevice& device = LLVKDevice::instance();
+        auto get2 = device.hasFullScreenExclusiveControl()
+            ? (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)vkGetInstanceProcAddr(device.getInstance(), "vkGetPhysicalDeviceSurfaceCapabilities2KHR")
+            : nullptr;
+        if (get2)
+        {
+            VkSurfaceFullScreenExclusiveInfoEXT no_exclusive = { VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT };
+            no_exclusive.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+            VkPhysicalDeviceSurfaceInfo2KHR surface_info = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR };
+            surface_info.pNext = &no_exclusive;
+            surface_info.surface = surface;
+            VkSurfaceCapabilities2KHR out = { VK_STRUCTURE_TYPE_SURFACE_CAPABILITIES_2_KHR };
+            const VkResult result = get2(gpu, &surface_info, &out);
+            if (result == VK_SUCCESS)
+            {
+                caps = out.surfaceCapabilities;
+            }
+            return result;
+        }
+#endif
+        return vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surface, &caps);
+    }
+
+    std::vector<VkPresentModeKHR> query_present_modes(VkPhysicalDevice gpu, VkSurfaceKHR surface)
+    {
+        std::vector<VkPresentModeKHR> modes;
+        U32 count = 0;
+#if LL_WINDOWS
+        LLVKDevice& device = LLVKDevice::instance();
+        auto get2 = device.hasFullScreenExclusiveControl()
+            ? (PFN_vkGetPhysicalDeviceSurfacePresentModes2EXT)vkGetInstanceProcAddr(device.getInstance(), "vkGetPhysicalDeviceSurfacePresentModes2EXT")
+            : nullptr;
+        if (get2)
+        {
+            VkSurfaceFullScreenExclusiveInfoEXT no_exclusive = { VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT };
+            no_exclusive.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+            VkPhysicalDeviceSurfaceInfo2KHR surface_info = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR };
+            surface_info.pNext = &no_exclusive;
+            surface_info.surface = surface;
+            if (get2(gpu, &surface_info, &count, nullptr) == VK_SUCCESS)
+            {
+                modes.resize(count);
+                if (get2(gpu, &surface_info, &count, modes.data()) == VK_SUCCESS)
+                {
+                    modes.resize(count);
+                    return modes;
+                }
+            }
+            modes.clear();
+            count = 0;
+        }
+#endif
+        vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &count, nullptr);
+        modes.resize(count);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &count, modes.data());
+        modes.resize(count);
+        return modes;
+    }
+
     // Adds the time until it goes out of scope to *sum_ms (nothing when null).
     struct CallTimer
     {
@@ -293,11 +358,7 @@ void LLVKSwapchain::setNoTearing(bool on)
 // mode every implementation has, so each choice falls back to it.
 VkPresentModeKHR LLVKSwapchain::choosePresentMode(VkPhysicalDevice gpu) const
 {
-    U32 count = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, mSurface, &count, nullptr);
-    std::vector<VkPresentModeKHR> modes(count);
-    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, mSurface, &count, modes.data());
-    modes.resize(count);
+    const std::vector<VkPresentModeKHR> modes = query_present_modes(gpu, mSurface);
     auto has = [&modes](VkPresentModeKHR mode)
     {
         return std::find(modes.begin(), modes.end(), mode) != modes.end();
@@ -335,7 +396,7 @@ bool LLVKSwapchain::create()
     VkPhysicalDevice gpu = device.getPhysicalDevice();
 
     VkSurfaceCapabilitiesKHR caps = {};
-    const VkResult caps_result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, mSurface, &caps);
+    const VkResult caps_result = query_surface_caps(gpu, mSurface, caps);
     if (caps_result != VK_SUCCESS)
     {
         noteLost(caps_result);
@@ -409,6 +470,18 @@ bool LLVKSwapchain::create()
     info.presentMode = mode;
     info.clipped = VK_TRUE;
     info.oldSwapchain = mSwapchain;
+#if LL_WINDOWS
+    // borderless-fse: never the driver's exclusive full screen. A window that covers its monitor
+    // (borderless full screen) may otherwise be switched to it, a suspected cause of NVIDIA's overlay
+    // and recorder failing (research/124 V7, unconfirmed). No change when the extension is missing
+    // or LLRHI_FSE=default.
+    VkSurfaceFullScreenExclusiveInfoEXT no_exclusive = { VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT };
+    no_exclusive.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+    if (device.hasFullScreenExclusiveControl())
+    {
+        info.pNext = &no_exclusive;
+    }
+#endif
 
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkResult result = vkCreateSwapchainKHR(device.getDevice(), &info, nullptr, &swapchain);
@@ -423,6 +496,7 @@ bool LLVKSwapchain::create()
         return false;
     }
     mSwapchain = swapchain;
+    mPictureLost.store(true, std::memory_order_relaxed);    // overlay-change-only: its images are empty
     mExtent = caps.currentExtent;
     mReadable = readable;
     mAlpha = alpha;
@@ -673,6 +747,10 @@ void LLVKSwapchain::report(VkResult result, const char* call)
 bool LLVKSwapchain::acquire(U32 slot, U32& index, VkSemaphore& acquired, U64 timeout)
 {
     CallTimer timer(mTimed ? &mResults.acquire_ms : nullptr);
+    if (LLVKDevice::instance().presentsClosed())
+    {
+        return false;   // research/425: nothing is shown any more (the exit is under way): like minimized, no image is taken
+    }
     if (mSurfaceRetry.exchange(false, std::memory_order_relaxed))
     {
         mSurfaceNeeded = true;
@@ -822,6 +900,10 @@ void LLVKSwapchain::recordBlit(VkCommandBuffer cmd, U32 index, VkImage src, U32 
 
 void LLVKSwapchain::present(U32 index)
 {
+    if (LLVKDevice::instance().presentsClosed())
+    {
+        return;     // research/425: no present id is taken, nothing waits for a present that is never made
+    }
     CallTimer timer(mTimed ? &mResults.present_ms : nullptr);
     VkPresentInfoKHR info = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     info.waitSemaphoreCount = 1;
@@ -881,6 +963,7 @@ void LLVKSwapchain::present(U32 index)
     else
     {
         noteLost(result);
+        mPictureLost.store(true, std::memory_order_relaxed);    // overlay-change-only
         ++mResults.present_failed;
         mResults.last_present_error = result;
     }

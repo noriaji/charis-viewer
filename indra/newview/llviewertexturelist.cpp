@@ -69,6 +69,8 @@
 #include "llviewerwindow.h"
 #include "llprogressview.h"
 // <plus>
+#include "plus/loginfast/loginfast.h" // startup trace (research/413)
+#include "llstartup.h"  // research/414 ui-image-lazy: the startup state (the login screen is up)
 #include "plus/tprelease/tprelease.h"
 #include "plus/idleskip/idleskip.h"
 #include "plus/texprio/texprio.h"   // research/285 (tex-view-priority)
@@ -132,6 +134,7 @@ void LLViewerTextureList::doPreloadImages()
     llassert_always(mInitialized) ;
     llassert_always(mImageList.empty()) ;
     llassert_always(mUUIDMap.empty()) ;
+    plus::loginfast::startMark("image lists: doPreloadImages begin"); // <plus> startup trace (research/413) </plus>
 
     // Set the "missing asset" image
     LLViewerFetchedTexture::sMissingAssetImagep = LLViewerTextureManager::getFetchedTextureFromFile("missing_asset.tga", FTT_LOCAL_FILE, MIPMAP_NO, LLViewerFetchedTexture::BOOST_UI);
@@ -159,7 +162,9 @@ void LLViewerTextureList::doPreloadImages()
     // PBR: irradiance
     LLViewerFetchedTexture::sDefaultIrradiancePBRp = LLViewerTextureManager::getFetchedTextureFromFile("default_irradiance.png", FTT_LOCAL_FILE, MIPMAP_YES, LLViewerFetchedTexture::BOOST_UI);
 
+    plus::loginfast::startMark("image lists: local textures loaded"); // <plus> startup trace (research/413) </plus>
     image_list->initFromFile();
+    plus::loginfast::startMark("image lists: LLUIImageList::initFromFile done"); // <plus> startup trace (research/413) </plus>
 
     // turn off clamping and bilinear filtering for uv picking images
     //LLViewerFetchedTexture* uv_test = preloadUIImage("uv_test1.tga", LLUUID::null, false);
@@ -208,6 +213,7 @@ void LLViewerTextureList::doPreloadImages()
         image->setAddressMode(LLTexUnit::TAM_CLAMP);
         mImagePreloads.insert(image);
     }
+    plus::loginfast::startMark("image lists: doPreloadImages end"); // <plus> startup trace (research/413) </plus>
 }
 
 static std::string get_texture_list_name()
@@ -837,6 +843,7 @@ void LLViewerTextureList::deleteImage(LLViewerFetchedTexture *image)
 void LLViewerTextureList::updateImages(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+    LLUIImageList::tick();  // <plus> research/414 ui-image-lazy: UI images not made at startup, a few at a time once the login screen is up </plus>
     static bool cleared = false;
     if(gTeleportDisplay)
     {
@@ -3153,6 +3160,8 @@ void LLUIImageList::cleanUp()
 {
     LLUIImage::cleanupClass();
     mUIImages.clear();
+    mPendingDecls.clear();  // <plus> research/414 ui-image-lazy </plus>
+    mLazyMadeEarly.clear(); // <plus> research/414 ui-image-lazy </plus>
     mUITextureList.clear() ;
 }
 
@@ -3184,6 +3193,22 @@ LLUIImagePtr LLUIImageList::getUIImage(const std::string& image_name, S32 priori
     {
         return found_it->second;
     }
+
+    // <plus> research/414 ui-image-lazy: declared in textures.xml but not made yet: made now, with its declared scale/clip/mips
+    if (!mPendingDecls.empty())
+    {
+        llassert(on_main_thread());     // mPendingDecls is for the main thread only
+        auto pending_it = mPendingDecls.find(image_name);
+        if (pending_it != mPendingDecls.end())
+        {
+            if (!mLoggedStarted)
+            {
+                mLazyMadeEarly.push_back(image_name);   // for the "made before ..." log lines
+            }
+            return makePending(pending_it);
+        }
+    }
+    // </plus>
 
     const bool use_mips = false;
     const LLRect scale_rect = LLRect::null;
@@ -3267,6 +3292,19 @@ LLUIImagePtr LLUIImageList::preloadUIImage(const std::string& name, const std::s
         // image already loaded!
         LL_ERRS() << "UI Image " << name << " already loaded." << LL_ENDL;
     }
+    // <plus> research/414 ui-image-lazy: made now, so its waiting declaration goes
+    if (!mPendingDecls.empty())
+    {
+        auto pending_it = mPendingDecls.find(name);
+        if (pending_it != mPendingDecls.end())
+        {
+            mPendingDecls.erase(pending_it);
+            LLUIImagePtr made = loadUIImageByName(name, filename, use_mips, scale_rect, clip_rect, LLGLTexture::BOOST_UI, scale_style);
+            notePendingEmpty();
+            return made;
+        }
+    }
+    // </plus>
 
     return loadUIImageByName(name, filename, use_mips, scale_rect, clip_rect, LLGLTexture::BOOST_UI, scale_style);
 }
@@ -3374,6 +3412,35 @@ struct UIImageDeclarations : public LLInitParam::Block<UIImageDeclarations>
     {}
 };
 
+// <plus> startup (research/414 §3, ui-image-lazy)
+namespace
+{
+    constexpr F32 LAZY_TICK_SECONDS = 0.002f;       // a step of tick(): at most this long (at least one image)
+    constexpr size_t LAZY_NAMES_LOG_MAX = 64;       // names in a "made before" line; more are only counted
+    // True when tick() has nothing left to do (nothing pending and both log lines out): read before the singleton is
+    // asked for. initFromFile() puts it back.
+    bool sLazyIdle = false;
+    // Images that stay made with the list whatever the skin: other code asks for the same file and sets its own
+    // wrap/clamp or makes its own copy first (the 2nd pass must find them made, as the official order gives).
+    // The same names are laid over as preload="true" in skins/charis (plus/photoscreen/psui/make_ui_tokens.py).
+    const char* const LAZY_KEEP_NAMES[] = {
+        "silhouette.j2c", "NoEntryLines", "NoEntryPassLines", "transparent.j2c", "pixiesmall.j2c",
+        "cloud-particle.j2c", "script_error.j2c", "Inv_Mesh",
+    };
+    bool lazyKeeps(const std::string& name)
+    {
+        for (const char* keep : LAZY_KEEP_NAMES)
+        {
+            if (name == keep)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+// </plus>
+
 bool LLUIImageList::initFromFile()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
@@ -3433,8 +3500,16 @@ bool LLUIImageList::initFromFile()
         NUM_PASSES
     };
 
+    // <plus> research/414 ui-image-lazy: PlusLazyUIImages (read once, here). On: the 2nd pass only keeps the declarations.
+    const bool lazy = gSavedSettings.getBOOL("PlusLazyUIImages");
+    mPendingDecls.clear();
+    mLazyMadeEarly.clear();
+    sLazyIdle = false;
+    // </plus>
+
     for (S32 cur_pass = PASS_DECODE_NOW; cur_pass < NUM_PASSES; cur_pass++)
     {
+        S32 made_count = 0;     // <plus> startup trace (research/414) </plus>
         for (std::map<std::string, UIImageDeclaration>::const_iterator image_it = merged_declarations.begin();
             image_it != merged_declarations.end();
             ++image_it)
@@ -3448,8 +3523,25 @@ bool LLUIImageList::initFromFile()
             {
                 continue;
             }
+            // <plus> research/414 ui-image-lazy: not preloaded: only the declaration is kept (made on first use, or by tick())
+            if (lazy && cur_pass == PASS_DECODE_LATER && !lazyKeeps(image.name()))
+            {
+                PendingDecl& pending = mPendingDecls[image.name];
+                pending.mFileName = file_name;
+                pending.mUseMips = image.use_mips;
+                pending.mScale = image.scale;
+                pending.mClip = image.clip;
+                pending.mScaleType = image.scale_type;
+                continue;
+            }
+            ++made_count;
+            // </plus>
             preloadUIImage(image.name, file_name, image.use_mips, image.scale, image.clip, image.scale_type);
         }
+        // <plus> startup trace (research/414): the seconds of each pass, made and decoded apart
+        plus::loginfast::startMark(llformat("image lists: pass %d created (%d made, pending %d)",
+                                            cur_pass + 1, made_count, (S32)mPendingDecls.size()).c_str());
+        // </plus>
 
         if (!gSavedSettings.getBOOL("NoPreload"))
         {
@@ -3464,8 +3556,104 @@ bool LLUIImageList::initFromFile()
                 gTextureList.decodeAllImages(1.f);
             }
         }
+        plus::loginfast::startMark(llformat("image lists: pass %d decoded", cur_pass + 1).c_str()); // <plus> startup trace (research/414) </plus>
     }
     return true;
 }
+
+// <plus> startup (research/414 §3, ui-image-lazy): the images textures.xml declares without preload="true".
+// The line comes once the last waiting declaration has gone and its image (if any) is made.
+void LLUIImageList::notePendingEmpty()
+{
+    if (mPendingDecls.empty())
+    {
+        plus::loginfast::startMark("image lists: all pending UI images made");
+    }
+}
+
+// Takes the waiting declaration out first (a nested getUIImage() for the same name then finds the image, not
+// the declaration), then makes the image the way the 2nd pass did.
+LLPointer<LLUIImage> LLUIImageList::makePending(std::map<std::string, PendingDecl>::iterator it)
+{
+    const std::string name = it->first;
+    const PendingDecl decl = it->second;
+    mPendingDecls.erase(it);
+    LLPointer<LLUIImage> made = loadUIImageByName(name, decl.mFileName, decl.mUseMips, decl.mScale, decl.mClip,
+                                                  LLGLTexture::BOOST_UI, decl.mScaleType);
+    notePendingEmpty();
+    return made;
+}
+
+void LLUIImageList::logLazyMade(const char* when)
+{
+    std::string names;
+    const size_t shown = llmin(mLazyMadeEarly.size(), LAZY_NAMES_LOG_MAX);
+    for (size_t i = 0; i < shown; ++i)
+    {
+        names += (i ? ", " : "") + mLazyMadeEarly[i];
+    }
+    LL_INFOS("StartTrace") << "lazy UI images created before " << when << ": " << mLazyMadeEarly.size()
+                           << " [" << names << (shown < mLazyMadeEarly.size() ? ", ..." : "") << "], pending "
+                           << mPendingDecls.size() << LL_ENDL;
+}
+
+//static
+void LLUIImageList::tick()
+{
+    if (sLazyIdle || !LLUIImageList::instanceExists())
+    {
+        return;
+    }
+    LLUIImageList::instance().tickInstance();
+}
+
+void LLUIImageList::tickInstance()
+{
+    llassert(on_main_thread());
+    // Nothing waits and both lines are out (the setting off, or all made: the same): tick() stops asking.
+    if (mPendingDecls.empty() && mLoggedStarted)
+    {
+        sLazyIdle = true;
+        return;
+    }
+    const EStartupState state = LLStartUp::getStartupState();
+    if (state < STATE_LOGIN_SHOW)
+    {
+        return;
+    }
+    if (!mLoggedLoginWait && state >= STATE_LOGIN_WAIT)
+    {
+        mLoggedLoginWait = true;
+        logLazyMade("the login screen (LOGIN_WAIT)");
+    }
+    if (!mLoggedStarted && state >= STATE_STARTED)
+    {
+        mLoggedStarted = true;
+        logLazyMade("the world (STARTED)");
+        mLazyMadeEarly.clear();
+        mLazyMadeEarly.shrink_to_fit();
+    }
+    if (mPendingDecls.empty())
+    {
+        return;
+    }
+    // Make the rest from the first name on, in the time of one step. The ones plus::preloadUIImages() made already
+    // are gone from the list (preloadUIImage() erases them); a name in mUIImages is skipped all the same, as
+    // loadUIImage() would stop on it.
+    LLTimer timer;
+    do
+    {
+        auto it = mPendingDecls.begin();
+        if (mUIImages.find(it->first) != mUIImages.end())
+        {
+            mPendingDecls.erase(it);
+            notePendingEmpty();
+            continue;
+        }
+        makePending(it);
+    }
+    while (!mPendingDecls.empty() && timer.getElapsedTimeF32() < LAZY_TICK_SECONDS);
+}
+// </plus>
 
 

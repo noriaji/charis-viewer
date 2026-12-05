@@ -25,6 +25,7 @@
 #include "linden_common.h"
 
 #include "llvkdevice.h"
+#include "llstartspan.h" // <plus> startup trace (research/413) </plus>
 #include "llvkbindless.h"
 #include "llvkqueues.h"
 #include "fsyspath.h"
@@ -57,6 +58,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <condition_variable>
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <atomic>
@@ -216,11 +219,11 @@ namespace
         return LLRHI::envFirstChar("LLRHI_PIPELINE_CACHE") != '0';
     }
 
-    // A saved cache: the whole file in `data`, the driver data after its
-    // header (sizeof(PipelineCacheFileHeader) on: not copied out, it is tens
-    // of MB). False, and `data` empty, when the file is missing, over
-    // PIPELINE_CACHE_MAX_BYTES, damaged, or was written by another GPU or driver.
-    bool read_pipeline_cache(const std::string& path, const VkPhysicalDeviceProperties& props, std::string& data, U64& hash)
+    // A saved cache, the front half (research/414 V2: needs no device, so the read-ahead thread does it): the
+    // whole file in `data`, the driver data after its header (sizeof(PipelineCacheFileHeader) on: not copied
+    // out, it is tens of MB). False, and `data` empty, when the file is missing, over PIPELINE_CACHE_MAX_BYTES,
+    // truncated, or damaged (the header's magic, format, size and hash). `hash`: the header's, set on success.
+    bool read_pipeline_cache_file(const std::string& path, std::string& data, U64& hash)
     {
         data.clear();
         PipelineCacheFileHeader header;
@@ -255,7 +258,23 @@ namespace
             data.clear();
             return false;
         }
+        // A format 1 file's hash is FNV-1a: never equal to the HBXXH64 of the
+        // same data, so the next save writes it again as format 2.
+        hash = header.hash;
+        return true;
+    }
 
+    // The back half: the driver data (`data` as read_pipeline_cache_file left it) are from this GPU and driver.
+    // False, and `data` empty, when they were written by another GPU or driver, or have no driver header.
+    bool pipeline_cache_matches_gpu(const std::string& path, std::string& data, const VkPhysicalDeviceProperties& props)
+    {
+        if (data.size() < sizeof(PipelineCacheFileHeader))
+        {
+            data.clear();   // not what read_pipeline_cache_file leaves on success
+            return false;
+        }
+        const char* blob = data.data() + sizeof(PipelineCacheFileHeader);
+        const size_t blob_size = data.size() - sizeof(PipelineCacheFileHeader);
         VkPipelineCacheHeaderVersionOne driver;
         if (blob_size < sizeof(driver))
         {
@@ -273,10 +292,15 @@ namespace
             data.clear();
             return false;
         }
-        // A format 1 file's hash is FNV-1a: never equal to the HBXXH64 of the
-        // same data, so the next save writes it again as format 2.
-        hash = header.hash;
         return true;
+    }
+
+    // The pipeline cache file in the shader cache folder ("" without the folder). LLVKShader::cacheDir()
+    // makes the folder at its first call: from the main thread, after the viewer's cache folder is set.
+    std::string pipeline_cache_path()
+    {
+        const std::string& dir = LLVKShader::cacheDir();
+        return dir.empty() ? std::string() : dir + "/pipelines.vkpc";
     }
 
     // Header, hash, then write and rename (LLVKShader::writeCacheFile: a
@@ -324,21 +348,25 @@ namespace
         return false;
     }
 
-    // An instance extension the loader or a driver offers without any layer.
-    bool has_instance_extension(const char* name)
+    // The instance extensions the loader or a driver offers without any layer (asked once).
+    struct InstanceExtensions
+    {
+        bool debugUtils = false;
+        bool surfaceCaps2 = false;
+    };
+    InstanceExtensions offered_instance_extensions()
     {
         U32 count = 0;
         vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
         std::vector<VkExtensionProperties> extensions(count);
         vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data());
+        InstanceExtensions found;
         for (const VkExtensionProperties& extension : extensions)
         {
-            if (!strcmp(extension.extensionName, name))
-            {
-                return true;
-            }
+            found.debugUtils |= !strcmp(extension.extensionName, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            found.surfaceCaps2 |= !strcmp(extension.extensionName, "VK_KHR_get_surface_capabilities2");
         }
-        return false;
+        return found;
     }
 
     // research/197 2.4 (J3): what the retained scene draws with that the GPU
@@ -471,7 +499,21 @@ bool LLVKDevice::init(bool validation)
     mUnsupported.clear();
     mLacksRequiredFeatures = false;
     mPassedOverNotes.clear();
-    if (!createInstance(validation) || !pickPhysicalDevice() || !createDevice() || !createAllocator())
+    // <plus> startup trace (research/413): the same chain, with a step time after each
+    LLStartSpan trace_span;
+    const auto traced = [&trace_span](bool ok, const char* what)
+    {
+        trace_span.done(ok ? std::string(what).c_str() : (std::string(what) + " (failed)").c_str());
+        return ok;
+    };
+    // research/414 V1: the early thread's instance is used when it was made and for the same validation choice; otherwise
+    // it is dropped and made again here (only this thread's reasons go into mUnsupported)
+    const char* instance_step = "Vulkan createInstance";
+    const bool instance_ok = acquireInstance(validation, instance_step);
+    if (!traced(instance_ok, instance_step)
+        || !traced(pickPhysicalDevice(), "Vulkan pickPhysicalDevice")
+        || !traced(createDevice(), "Vulkan createDevice")
+        || !traced(createAllocator(), "Vulkan createAllocator"))   // </plus>
     {
         // A GPU passed over for its features keeps mLacksRequiredFeatures
         // even when the other GPU then failed: its report lists both.
@@ -494,21 +536,207 @@ bool LLVKDevice::init(bool validation)
     }
     mPassedOverNotes.clear();
     createPipelineCache();
+    trace_span.done("Vulkan createPipelineCache"); // <plus> startup trace (research/413) </plus>
 
     LL_INFOS("Vulkan") << "Vulkan device ready: " << mDeviceName << (mMessenger ? " (validation on)" : "") << LL_ENDL;
     return true;
 }
 
-void LLVKDevice::addUnsupported(const std::string& reason)
+namespace
 {
-    if (!mUnsupported.empty())
+    F64 milliseconds_since(std::chrono::steady_clock::time_point begin)
     {
-        mUnsupported += "\n";
+        return std::chrono::duration<F64, std::milli>(std::chrono::steady_clock::now() - begin).count();
     }
-    mUnsupported += reason;
+
+    // One reason per line.
+    void append_reason(std::string& list, const std::string& reason)
+    {
+        if (!list.empty())
+        {
+            list += "\n";
+        }
+        list += reason;
+    }
 }
 
-bool LLVKDevice::createInstance(bool validation)
+void LLVKDevice::addUnsupported(const std::string& reason)
+{
+    append_reason(mUnsupported, reason);
+}
+
+// <plus> research/414 V1 and V2: the early threads of the start. Design: research/414 sections 4 and 11.
+bool LLVKDevice::EarlyJob::start(const char* name, std::function<void()> body)
+{
+    if (mState != State::Idle)
+    {
+        return false;
+    }
+    mState = State::Running;
+    try
+    {
+        mThread = std::thread([this, name, body = std::move(body)]()
+        {
+            try
+            {
+                body();
+            }
+            catch (const std::exception& e)
+            {
+                mFailure = std::string(name) + ": " + e.what();
+            }
+            catch (...)
+            {
+                mFailure = std::string(name) + ": unknown exception";
+            }
+        });
+    }
+    catch (const std::exception& e)
+    {
+        // No thread could be made: nothing runs, the caller does the work itself (nothing pending).
+        LL_WARNS("Vulkan") << name << ": the thread could not be started (" << e.what() << "); done on the main thread instead" << LL_ENDL;
+        mState = State::Taken;
+        return false;
+    }
+    return true;
+}
+
+void LLVKDevice::EarlyJob::join()
+{
+    if (mState == State::Running)
+    {
+        if (mThread.joinable())
+        {
+            mThread.join();
+        }
+        mState = State::Joined;
+    }
+}
+
+F64 LLVKDevice::EarlyJob::collect()
+{
+    const auto wait_start = std::chrono::steady_clock::now();
+    join();
+    mState = State::Taken;
+    return milliseconds_since(wait_start);
+}
+
+void LLVKDevice::startEarlyInstance(bool validation)
+{
+    // Idle first: a thread that runs writes mInstance, which is not read then (a second call while it runs).
+    if (!mEarlyInstance.idle() || isReady() || mInstance != VK_NULL_HANDLE)
+    {
+        return;
+    }
+    if (LLRHI::envFirstChar("LLRHI_EARLY_INSTANCE") == '0')
+    {
+        LL_INFOS("Vulkan") << "early Vulkan instance off (LLRHI_EARLY_INSTANCE=0)" << LL_ENDL;
+        return;
+    }
+    // The thread writes mEarlyValidation, mEarlyInstanceOk, mEarlyUnsupported, mEarlyInstanceMs and (in createInstance)
+    // mInstance, mSurfaceCaps2 and the messengers; the main thread reads none of them before join() (acquireInstance).
+    if (mEarlyInstance.start("early Vulkan instance", [this, validation]()
+        {
+            const auto begin = std::chrono::steady_clock::now();
+            mEarlyValidation = validation;
+            mEarlyInstanceOk = createInstance(validation, mEarlyUnsupported);
+            mEarlyInstanceMs = milliseconds_since(begin);
+        }))
+    {
+        LL_INFOS("Vulkan") << "Vulkan instance: made on a thread of its own while the start goes on (research/414 V1)" << LL_ENDL;
+    }
+}
+
+void LLVKDevice::startCacheReadAhead()
+{
+    if (isReady() || !pipeline_cache_wanted())
+    {
+        return;
+    }
+    // The path on this (the main) thread: cacheDir()'s first call makes the folder, clears old temporary files and
+    // starts the upkeep thread, and needs the viewer's cache folder, which is set by now (LLAppViewer::initCache).
+    // The span separates that cost from the read.
+    LLStartSpan trace_span;
+    const std::string path = pipeline_cache_path();
+    trace_span.done("pipeline cache read-ahead: LLVKShader::cacheDir (first call)");
+    if (path.empty())
+    {
+        return;
+    }
+    // The thread writes mCacheAheadPath, mCacheAheadData, mCacheAheadHash, mCacheAheadOk and mCacheAheadMs;
+    // the main thread reads them after join() (readPipelineCacheFile).
+    mCacheReadAhead.start("pipeline cache read-ahead", [this, path]()
+    {
+        const auto begin = std::chrono::steady_clock::now();
+        mCacheAheadPath = path;
+        mCacheAheadOk = read_pipeline_cache_file(path, mCacheAheadData, mCacheAheadHash);
+        mCacheAheadMs = milliseconds_since(begin);
+    });
+}
+
+void LLVKDevice::joinEarlyThreads()
+{
+    mEarlyInstance.join();
+    mCacheReadAhead.join();
+}
+
+bool LLVKDevice::acquireInstance(bool validation, const char*& step)
+{
+    if (mEarlyInstance.pending())
+    {
+        const F64 waited_ms = mEarlyInstance.collect();
+        LL_INFOS("StartTrace") << llformat("  Vulkan createInstance (early thread's own time %.1f ms, waited for it %.1f ms)",
+                                           mEarlyInstanceMs, waited_ms) << LL_ENDL;
+        if (mEarlyInstance.failure().empty() && mEarlyValidation == validation && mEarlyInstanceOk)
+        {
+            step = "Vulkan createInstance (early: waited)";
+            return true;
+        }
+        // Not the instance wanted: the thread threw, it made the instance for another validation choice than init() asks,
+        // or it could not make one (a failure there can be a layer or the loader lock meeting the main thread's work).
+        // Dropped, and made again here as if there were no early thread: a failure counted is the main thread's own,
+        // as before. The thread's reasons (it logged each too) go to the log only.
+        LL_WARNS("Vulkan") << "the early Vulkan instance is not used ("
+                           << (!mEarlyInstance.failure().empty() ? mEarlyInstance.failure()
+                               : mEarlyValidation != validation ? std::string("made with validation ") + (mEarlyValidation ? "on" : "off")
+                                                                  + ", asked for " + (validation ? "on" : "off")
+                                                                : "it could not be made there: " + mEarlyUnsupported)
+                           << "): made again" << LL_ENDL;
+        destroyInstance();
+        step = "Vulkan createInstance (early: not used, made again)";
+    }
+    std::string reasons;
+    const bool ok = createInstance(validation, reasons);
+    if (!reasons.empty())
+    {
+        addUnsupported(reasons);
+    }
+    return ok;
+}
+
+bool LLVKDevice::readPipelineCacheFile(const std::string& path, std::string& data, U64& hash)
+{
+    if (mCacheReadAhead.pending())
+    {
+        const F64 waited_ms = mCacheReadAhead.collect();
+        LL_INFOS("StartTrace") << llformat("  pipeline cache read-ahead (the thread's own time %.1f ms, waited for it %.1f ms)",
+                                           mCacheAheadMs, waited_ms) << LL_ENDL;
+        if (mCacheReadAhead.failure().empty() && mCacheAheadPath == path)
+        {
+            data = std::move(mCacheAheadData);
+            hash = mCacheAheadHash;
+            mCacheAheadData = std::string();
+            return mCacheAheadOk;   // false: the thread logged why and left data empty
+        }
+        LL_WARNS("Vulkan") << "the pipeline cache read-ahead is not used (" << (mCacheReadAhead.failure().empty() ? "another file" : mCacheReadAhead.failure())
+                           << "): read again" << LL_ENDL;
+        mCacheAheadData = std::string();
+    }
+    return read_pipeline_cache_file(path, data, hash);
+}
+// </plus>
+
+bool LLVKDevice::createInstance(bool validation, std::string& unsupported)
 {
 #if LL_WINDOWS
     // vulkan-1.dll comes with the GPU driver and is delay loaded, so a PC
@@ -520,7 +748,7 @@ bool LLVKDevice::createInstance(bool validation)
     if (!LoadLibraryExA("vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
     {
         LL_WARNS("Vulkan") << "vulkan-1.dll not found: no Vulkan driver installed" << LL_ENDL;
-        addUnsupported("No Vulkan driver (vulkan-1.dll not found)");
+        append_reason(unsupported, "No Vulkan driver (vulkan-1.dll not found)");
         return false;
     }
 #endif
@@ -538,7 +766,7 @@ bool LLVKDevice::createInstance(bool validation)
         std::ostringstream reason;
         reason << "Vulkan runtime is " << VK_API_VERSION_MAJOR(api_version) << "." << VK_API_VERSION_MINOR(api_version) << "."
                << VK_API_VERSION_PATCH(api_version) << ", 1.3 or later is needed (update the graphics driver)";
-        addUnsupported(reason.str());
+        append_reason(unsupported, reason.str());
         return false;
     }
 
@@ -555,11 +783,21 @@ bool LLVKDevice::createInstance(bool validation)
 #endif
     // On by default now (research/109): only where the extension is offered,
     // so an old loader never fails the instance over a diagnostic.
-    const bool address_log = address_log_wanted() && has_instance_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    const InstanceExtensions offered = offered_instance_extensions();
+    const bool address_log = address_log_wanted() && offered.debugUtils;
     if (address_log)
     {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
+#if LL_WINDOWS
+    // borderless-fse: VK_EXT_full_screen_exclusive needs this one on the instance. It is only asked
+    // for to turn the driver's own exclusive full screen off (see LLVKSwapchain::create).
+    mSurfaceCaps2 = offered.surfaceCaps2;
+    if (mSurfaceCaps2)
+    {
+        extensions.push_back("VK_KHR_get_surface_capabilities2");
+    }
+#endif
     if (validation)
     {
         if (has_layer(VALIDATION_LAYER))
@@ -587,7 +825,7 @@ bool LLVKDevice::createInstance(bool validation)
     if (result != VK_SUCCESS)
     {
         LL_WARNS("Vulkan") << "vkCreateInstance failed: " << result << LL_ENDL;
-        addUnsupported("Vulkan instance could not be created (error " + std::to_string((S32)result) + ")");
+        append_reason(unsupported, "Vulkan instance could not be created (error " + std::to_string((S32)result) + ")");
         mInstance = VK_NULL_HANDLE;
         return false;
     }
@@ -708,6 +946,7 @@ bool LLVKDevice::pickPhysicalDevice()
             mPhysicalDevice = device;
             mDeviceName = props.deviceName;
             mLimits = props.limits;
+            mProperties = props;
             chosen_type = props.deviceType;
         }
     }
@@ -722,6 +961,7 @@ bool LLVKDevice::pickPhysicalDevice()
         mPhysicalDevice = VK_NULL_HANDLE;
         mDeviceName.clear();
         mLimits = {};
+        mProperties = {};
     }
 
     if (mPhysicalDevice == VK_NULL_HANDLE)
@@ -1127,6 +1367,19 @@ bool LLVKDevice::createDevice()
             extensions.push_back(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
             mCheckpoints = true;
         }
+#if LL_WINDOWS
+        else if (mSurfaceCaps2 && !strcmp(ext.extensionName, "VK_EXT_full_screen_exclusive"))
+        {
+            // borderless-fse: a window over a whole monitor may become the driver's exclusive full
+            // screen, a suspected cause of overlay/recorder trouble (research/124 V7, unconfirmed);
+            // the swapchain says "disallowed". LLRHI_FSE=default: the extension is not used at all.
+            if (LLRHI::envFirstChar("LLRHI_FSE") != 'd')
+            {
+                extensions.push_back("VK_EXT_full_screen_exclusive");
+                mFullScreenExclusiveExt = true;
+            }
+        }
+#endif
         else if (!strcmp(ext.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
         {
             // Queries only: the memory log reads the driver's budget (research/54).
@@ -2708,14 +2961,16 @@ void LLVKDevice::createPipelineCache()
         LL_INFOS("Vulkan") << "pipeline cache off (LLRHI_PIPELINE_CACHE=0)" << LL_ENDL;
         return;
     }
-    const std::string& dir = LLVKShader::cacheDir();
-    mPipelineCachePath = dir.empty() ? std::string() : dir + "/pipelines.vkpc";
+    mPipelineCachePath = pipeline_cache_path();
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(mPhysicalDevice, &props);
     U64 file_hash = 0;
     std::string file;   // the whole file; the driver data follow its header
-    const bool have = !mPipelineCachePath.empty() && read_pipeline_cache(mPipelineCachePath, props, file, file_hash);
+    // The file's front half is the early read-ahead's when there is one (research/414 V2, joined here); the GPU
+    // check needs the physical device, so it is always done here.
+    const bool have = !mPipelineCachePath.empty() && readPipelineCacheFile(mPipelineCachePath, file, file_hash)
+                      && pipeline_cache_matches_gpu(mPipelineCachePath, file, props);
     mPipelineCacheHash = have ? file_hash : 0;
 
     // No VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT: the driver
@@ -2963,8 +3218,46 @@ VkResult LLVKDevice::submit(const VkSubmitInfo* infos, U32 count, VkFence fence)
 
 VkResult LLVKDevice::present(const VkPresentInfoKHR& info)
 {
+    if (mPresentsClosed.load())
+    {
+        return VK_SUCCESS;      // research/425: the exit is under way, the window is hidden
+    }
     std::lock_guard<std::mutex> lock(mQueueMutex);
+    if (mPresentsClosed.load())
+    {
+        return VK_SUCCESS;      // closed while this call waited for the queue
+    }
     return vkQueuePresentKHR(mGraphicsQueue, &info);
+}
+
+// research/425. The state is shared with the helper by shared_ptr: when the wait times out the helper may still
+// be inside the driver (it is detached and never joined), and must not touch this stack.
+bool LLVKDevice::waitIdleForExit(U32 timeout_ms)
+{
+    struct State
+    {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+    };
+    std::shared_ptr<State> state;
+    try
+    {
+        state = std::make_shared<State>();
+        std::thread([this, state]()
+        {
+            waitIdle();
+            std::lock_guard<std::mutex> lock(state->mutex);
+            state->done = true;
+            state->cv.notify_all();
+        }).detach();
+    }
+    catch (const std::exception&)
+    {
+        return false;   // no memory or no thread: the exit goes on without the wait (it must not throw)
+    }
+    std::unique_lock<std::mutex> lock(state->mutex);
+    return state->cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&state]() { return state->done; });
 }
 
 void LLVKDevice::waitIdle()
@@ -2983,6 +3276,7 @@ void LLVKDevice::waitIdle()
 // must have each of them free its objects first (fix-round92).
 void LLVKDevice::shutdown()
 {
+    joinEarlyThreads();     // <plus> research/414: normally joined by init() already (then nothing to wait for) </plus>
     if (mDevice)
     {
         // The queue is held only for the wait itself (a submit from a texture
@@ -3017,6 +3311,13 @@ void LLVKDevice::shutdown()
     mDGC = GeneratedCommands();
     mPresentWaitEnabled = false;
     mWaitForPresent = nullptr;
+    destroyInstance();
+    mPhysicalDevice = VK_NULL_HANDLE;
+}
+
+// The messengers, then the instance (research/414: also for an early instance that is not used).
+void LLVKDevice::destroyInstance()
+{
     if (mMessenger || mAddressMessengerHandle)
     {
         auto destroy_messenger = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(mInstance, "vkDestroyDebugUtilsMessengerEXT");
@@ -3035,10 +3336,11 @@ void LLVKDevice::shutdown()
         mAddressMessengerHandle = VK_NULL_HANDLE;
     }
     mAddressMessenger = false;
+    mSurfaceCaps2 = false;
+    mFullScreenExclusiveExt = false;
     if (mInstance)
     {
         vkDestroyInstance(mInstance, nullptr);
         mInstance = VK_NULL_HANDLE;
     }
-    mPhysicalDevice = VK_NULL_HANDLE;
 }

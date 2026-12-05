@@ -54,6 +54,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus.h"
+#include "plus/physlight/physlight.h"
 
 #include "atmosphere.h"
 
@@ -300,8 +301,8 @@ namespace
         const F32 luma = ambient.mV[VRED] * 0.2126f + ambient.mV[VGREEN] * 0.7152f + ambient.mV[VBLUE] * 0.0722f;
         const bool sun_up = LLEnvironment::instance().getIsSunUp();
         const LLColor4& diffuse = sun_up ? gPipeline.mSunDiffuse : gPipeline.mMoonDiffuse;
-        const LLColor3 light = classic ? LLColor3(diffuse.mV[VRED], diffuse.mV[VGREEN], diffuse.mV[VBLUE]) * plus::CLASSIC_SUNLIGHT_SCALE
-                                       : linearColor3(diffuse);
+        const LLColor3 light = (classic ? LLColor3(diffuse.mV[VRED], diffuse.mV[VGREEN], diffuse.mV[VBLUE]) * plus::CLASSIC_SUNLIGHT_SCALE
+                                        : linearColor3(diffuse)) * (F32)plus::physlight::lightFactor(sun_up); // physlight (research/416): the world's light is times its factor (1 when not in use)
         LLVector3 towards(sun_up ? gPipeline.mSunDir.mV : gPipeline.mMoonDir.mV);
         if (towards.normalize() <= 0.f)
         {

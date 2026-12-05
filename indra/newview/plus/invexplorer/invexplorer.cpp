@@ -60,6 +60,7 @@
 #include "llviewerinventory.h"
 #include "llviewertexture.h"
 
+#include "plus/invthumbtip/invthumbtip.h"
 #include "plus/photoscreen/psui/pswidgets.h"
 
 #include "plus/rlv/rlvhooks.h"
@@ -80,9 +81,13 @@ namespace
     constexpr S32 PREVIEW_GAP    = 4;
     constexpr S32 PICTURE_MIN_PX = 40;
     constexpr S32 TEXT_MIN_PX    = 40;
+    using plus::invthumbtip::STAND_IN_SIZE;   // the size a folder's stand-in picture is kept at (its fetch and its GL image)
     constexpr S32 BUTTONS_PX     = 26;   // the buttons' row, from the bottom (4 + 22)
     static_assert(plus::invexplorer::PANE_MIN_HEIGHT_PX >= PANE_TOP_PX + BUTTONS_PX,
                   "the lowest pane shown has room for its title and its buttons");
+
+    using plus::invthumbtip::FolderPicture;
+    using plus::invthumbtip::folderPicture;
 
     class PlusInvDetailPanel : public LLPanel
     {
@@ -153,7 +158,7 @@ namespace
             // refresh() only remembers which one is wanted (and lets go when the window is closed or minimized).
             if (mWantId != mPreviewId)
             {
-                setPreview(mWantId);
+                setPreview(mWantId, mWantSmall);
             }
             if (mTexture.notNull())
             {
@@ -225,23 +230,49 @@ namespace
     private:
         // The inventory changed: a shown folder whose picture was replaced or removed is built again. The model tells
         // when something changed (no question every frame); while the pane is hidden nothing is looked at (refresh()
-        // runs when it shows). One lookup of the selected id per change.
+        // runs when it shows). The folder's direct children are looked through only when the change names the folder
+        // itself, something directly in it (a link renamed too: the link's id is changed) or an id the model no longer
+        // has (deleted); the picture found there is handed to refresh(), which does not look again.
         class ThumbObserver : public LLInventoryObserver
         {
         public:
             explicit ThumbObserver(PlusInvDetailPanel& owner) : mOwner(owner) {}
             void changed(U32) override
             {
-                if (mOwner.getVisible() && mOwner.mId.notNull())
+                if (!mOwner.getVisible() || mOwner.mId.isNull())
                 {
-                    const LLViewerInventoryCategory* category = gInventory.getCategory(mOwner.mId);
-                    if (category && category->getThumbnailUUID() != mOwner.mWantId)
-                    {
-                        mOwner.refresh();
-                    }
+                    return;
+                }
+                const LLViewerInventoryCategory* category = gInventory.getCategory(mOwner.mId);
+                if (!category || !touchesFolder())
+                {
+                    return;
+                }
+                const FolderPicture picture = folderPicture(category);
+                if (picture.id != mOwner.mWantId)
+                {
+                    mOwner.refresh(&picture);
                 }
             }
         private:
+            // Is the folder, something directly in it, or an id that has left the model among the changed ids?
+            bool touchesFolder() const
+            {
+                for (const LLUUID& id : gInventory.getChangedIDs())
+                {
+                    if (id == mOwner.mId)
+                    {
+                        return true;
+                    }
+                    const LLInventoryObject* object = gInventory.getObject(id);
+                    if (!object || object->getParentUUID() == mOwner.mId)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             PlusInvDetailPanel& mOwner;
         };
 
@@ -358,13 +389,15 @@ namespace
 
         // The picture is a thumbnail (BOOST_THUMBNAIL: leaves the texture list about 30 seconds after
         // the last reference), never a UI image, which stays in VRAM until the viewer ends. It is not
-        // shrunk to the thumbnail size: the draw size given below is MAX_IMAGE_SIZE (as LLThumbnailCtrl
-        // gives), so the image of a texture item is not scaled down as it comes in. It is a texture of
+        // shrunk to the thumbnail size: the draw size given below is MAX_IMAGE_SIZE (as the official LLThumbnailCtrl
+        // gives), so the image of a texture item or a registered folder picture is not scaled down as it
+        // comes in. A stand-in picture (a folder's first texture, 'small') is drawn at STAND_IN_SIZE (a picture that is not square keeps its shape, so its long side can be larger): it
+        // is only a hint of what is in the folder, and the first texture can be any size. It is a texture of
         // its own (TEX_LIST_SCALE in the texture list), apart from the one the world draws with the
         // same id (TEX_LIST_STANDARD): only the fetch is shared, and while it is shown there is one
         // more image at the item's own size.
         // Let go (null) when another item or nothing is shown.
-        void setPreview(const LLUUID& texture_id)
+        void setPreview(const LLUUID& texture_id, bool small = false)
         {
             if (texture_id == mPreviewId)
             {
@@ -378,7 +411,10 @@ namespace
             {
                 // Not shrunk to the box: a draw size that is not a power of two (244x150) makes preCreateTexture
                 // fail ("Non power of two" -> missing) and drops the fetch shared with the preview floater. Same as LLThumbnailCtrl.
-                mTexture->setKnownDrawSize(MAX_IMAGE_SIZE, MAX_IMAGE_SIZE);
+                // A picture drawn small elsewhere (the gallery's folder pictures) is fetched by its known draw size; a
+                // larger one given here makes the texture fetch more (setKnownDrawSize only grows).
+                const S32 draw_size = small ? STAND_IN_SIZE : MAX_IMAGE_SIZE;
+                mTexture->setKnownDrawSize(draw_size, draw_size);
             }
             mPreviewId   = mTexture.notNull() ? texture_id : LLUUID::null;
             mShowPreview = mTexture.notNull();
@@ -396,8 +432,9 @@ namespace
         }
 
         // Builds the title, the text and the buttons for the selection: while the pane is shown (refreshIfShown)
-        // and when it shows (onVisibilityChange).
-        void refresh()
+        // and when it shows (onVisibilityChange). 'folder_picture': the picture of the selected folder the caller has
+        // just looked up (ThumbObserver), so it is not looked up again.
+        void refresh(const FolderPicture* folder_picture = nullptr)
         {
             if (!mText)
             {
@@ -408,6 +445,7 @@ namespace
             bool is_item   = false;
             bool is_folder = false;
             LLUUID texture_id;
+            bool   small_picture = false;
 
             if (LLViewerInventoryItem* item = gInventory.getItem(mId))
             {
@@ -441,8 +479,11 @@ namespace
             {
                 is_folder = true;
                 title     = category->getName();
-                // A folder with a picture registered (the inventory thumbnail) shows it like a texture's preview.
-                texture_id = category->getThumbnailUUID();
+                // A folder shows its registered picture (the inventory thumbnail) like a texture's preview; without
+                // one, the first texture in it stands in (fetched small).
+                const FolderPicture picture = folder_picture ? *folder_picture : folderPicture(category);
+                texture_id    = picture.id;
+                small_picture = !picture.registered;
                 addLine(body, "l_type", getString("folder"));
                 const S32 count = category->getDescendentCount();
                 addLine(body, "l_contents", count == LLViewerInventoryCategory::DESCENDENT_COUNT_UNKNOWN ? getString("unknown") : llformat("%d", count));
@@ -465,7 +506,8 @@ namespace
             // The picture itself is fetched by draw() (on screen only). Here: remember the wish, and let
             // go when nothing is wanted or the window is closed or minimized (a hidden pane is not built:
             // it let go when it hid). The name callbacks build it again for the same item.
-            mWantId = texture_id;
+            mWantId    = texture_id;
+            mWantSmall = small_picture;
             if (texture_id.isNull() || mMinimized || !isInVisibleChain())
             {
                 setPreview(LLUUID::null);
@@ -490,7 +532,8 @@ namespace
 
         LLPointer<LLViewerFetchedTexture> mTexture;
         LLUUID mPreviewId;   // the picture held now
-        LLUUID mWantId;      // the picture the selected item or folder has (a texture's asset, a folder's thumbnail)
+        LLUUID mWantId;      // the picture the selected item or folder has (a texture's asset, a folder's thumbnail, else the first texture in it)
+        bool   mWantSmall = false;   // mWantId is a folder's stand-in (its first texture): kept at STAND_IN_SIZE
         ThumbObserver mThumbObserver;
         boost::signals2::scoped_connection mMinimizeConnection;
         boost::signals2::scoped_connection mVisibleConnection;
@@ -554,6 +597,15 @@ namespace invexplorer
         if (pane && pane->getVisible())
         {
             giveSelection(*pane, items);
+        }
+    }
+
+    void showIdInDetail(LLPanelMainInventory* owner, const LLUUID& id)
+    {
+        PlusInvDetailPanel* pane = paneFor(owner);
+        if (pane && pane->getVisible())
+        {
+            pane->setSelection(id, 0);
         }
     }
 

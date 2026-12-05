@@ -6,6 +6,23 @@
 	<string name="brightness_string">
 		明るさ：
 	</string>
+	<!-- plus physlight (research/416) -->
+	<string name="physlight_sun_fmt">
+		太陽：[LUX] lux
+	</string>
+	<string name="physlight_moon_fmt">
+		月：[LUX] lux
+	</string>
+	<string name="physlight_ambient_fmt">
+		環境光：[LUX] lux
+	</string>
+	<string name="physlight_cd_fmt">
+		強さ 1 の光：[CD] cd
+	</string>
+	<string name="physlight_classic_tip">
+		クラシックの空です。ここで設定しても、これまでと同じ照らし方になります。
+	</string>
+	<!-- /plus -->
 	<string name="hdr_tooltip">
 		空の明るさや露出の自動調整など、明るさの表現の強さです。1.0 が標準、0 でオフ、0〜1 の間は環境光と HDR を混ぜます。
 	</string>
@@ -93,6 +110,39 @@
 					</text>
 					<check_box name="moonbeacon" label="ビーコンを表示"/>
 				</layout_panel>
+				<!-- plus physlight (research/416) -->
+				<layout_panel name="lp_5">
+					<text name="physlight_lbl">
+						物理単位の光（lux）：
+					</text>
+					<check_box name="physlight_on" label="光を物理単位（lux）で扱う" tool_tip="空の太陽・月・環境光を照度で照らし、露出で絵の明るさを保ちます。照度を持たない空は、これまでと同じ見え方です。"/>
+					<text name="physlight_bias_lbl">
+						露出補正（段）：
+					</text>
+					<slider name="physlight_bias" tool_tip="この段数だけ明るく（＋）または暗く（−）します。1 段で光は 2 倍です。照度を持つ空でだけ効きます。"/>
+					<text name="physlight_speed_lbl">
+						露出の追従（段/秒）：
+					</text>
+					<slider name="physlight_speed" tool_tip="光の変化に露出が追いつく速さ（1 秒あたりの段数）です。"/>
+					<text name="physlight_cd_lbl">
+						強さ 1 の光（カンデラ）：
+					</text>
+					<slider name="physlight_cd" show_text="false" tool_tip="強さ 1 の点光源・スポット・プロジェクターの明るさ（カンデラ）の常用対数：0 は 1 cd（ろうそく）、1 は 10 cd、2.15 は 100 W の電球（約 140 cd）。照度を持つ空では光が距離の二乗に反比例して弱まり、正午の光では光源が目立たず、夜は明るく見えます。"/>
+					<check_box name="physlight_sky" label="この空に照度を持たせる" tool_tip="太陽・月・環境光の照度をこの空と一緒に保存します。オフの空は照度を持たず、これまでと同じ照らし方です。クラシックの空では使われません。一日を通して照度が変わらない空は、照度の値のとおりに見えます（日没後も環境光は太陽に合わせて下がりません）。"/>
+					<text name="physlight_sun_lbl">
+						太陽：
+					</text>
+					<slider name="physlight_sun" tool_tip="照度（lux）の常用対数：5 は 100000 lux（晴れた正午の太陽）。"/>
+					<text name="physlight_moon_lbl">
+						月：
+					</text>
+					<slider name="physlight_moon" tool_tip="照度（lux）の常用対数：−0.52 は 0.3 lux（満月）。"/>
+					<text name="physlight_ambient_lbl">
+						環境光：
+					</text>
+					<slider name="physlight_ambient" tool_tip="空からの光の照度（lux）の常用対数：4.3 は昼の 20000 lux（太陽の 2 割）。夜は千分の数 lux。"/>
+				</layout_panel>
+				<!-- /plus -->
 				<layout_panel>
 					<text>
 						周辺：

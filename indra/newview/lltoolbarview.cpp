@@ -60,8 +60,33 @@ bool isToolDragged()
 
 LLToolBarView::Toolbar::Toolbar()
 :   button_display_mode("button_display_mode"),
-    commands("command")
+    commands("command"),   // <plus> toolbar-menu </plus>
+    // <plus> toolbar-menu
+    button_alignment("button_alignment"),
+    button_layout_style("button_layout_style")
+    // </plus>
 {}
+
+// <plus> toolbar-menu: the bar's alignment and button size from / to toolbars.xml; a file without them (the default,
+// a Reset) puts a bar back to centered, as wide as the label needs
+static void applyToolbarLayout(LLToolBar* toolbar, const LLToolBarView::Toolbar& config)
+{
+    toolbar->setAlignment(config.button_alignment.isProvided() ? config.button_alignment.getValue() : LLToolBarEnums::ALIGN_CENTER);
+    toolbar->setLayoutStyle(config.button_layout_style.isProvided() ? config.button_layout_style.getValue() : LLToolBarEnums::LAYOUT_STYLE_NONE);
+}
+
+static void storeToolbarLayout(const LLToolBar* toolbar, LLToolBarView::Toolbar& config)
+{
+    config.button_alignment = toolbar->getAlignment();
+    config.button_layout_style = toolbar->getLayoutStyle();
+}
+
+static bool toolbarsLocked()
+{
+    static LLCachedControl<bool> locked(gSavedSettings, "LockToolbars", false);
+    return locked;
+}
+// </plus>
 
 LLToolBarView::ToolbarSet::ToolbarSet()
 :   left_toolbar("left_toolbar"),
@@ -283,6 +308,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
             LLToolBarEnums::ButtonType button_type = toolbar_set.left_toolbar.button_display_mode;
             mToolbars[LLToolBarEnums::TOOLBAR_LEFT]->setButtonType(button_type);
         }
+        applyToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_LEFT], toolbar_set.left_toolbar);   // <plus> toolbar-menu </plus>
         for (const LLCommandId::Params& command_params : toolbar_set.left_toolbar.commands)
         {
             if (!addCommandInternal(LLCommandId(command_params), mToolbars[LLToolBarEnums::TOOLBAR_LEFT]))
@@ -298,6 +324,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
             LLToolBarEnums::ButtonType button_type = toolbar_set.right_toolbar.button_display_mode;
             mToolbars[LLToolBarEnums::TOOLBAR_RIGHT]->setButtonType(button_type);
         }
+        applyToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_RIGHT], toolbar_set.right_toolbar);   // <plus> toolbar-menu </plus>
         for (const LLCommandId::Params& command_params : toolbar_set.right_toolbar.commands)
         {
             if (!addCommandInternal(LLCommandId(command_params), mToolbars[LLToolBarEnums::TOOLBAR_RIGHT]))
@@ -313,6 +340,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
             LLToolBarEnums::ButtonType button_type = toolbar_set.bottom_toolbar.button_display_mode;
             mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM]->setButtonType(button_type);
         }
+        applyToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM], toolbar_set.bottom_toolbar);   // <plus> toolbar-menu </plus>
         for (const LLCommandId::Params& command_params : toolbar_set.bottom_toolbar.commands)
         {
             if (!addCommandInternal(LLCommandId(command_params), mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM]))
@@ -401,16 +429,19 @@ void LLToolBarView::saveToolbars() const
     if (mToolbars[LLToolBarEnums::TOOLBAR_LEFT])
     {
         toolbar_set.left_toolbar.button_display_mode = mToolbars[LLToolBarEnums::TOOLBAR_LEFT]->getButtonType();
+        storeToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_LEFT], toolbar_set.left_toolbar);   // <plus> toolbar-menu </plus>
         addToToolset(mToolbars[LLToolBarEnums::TOOLBAR_LEFT]->getCommandsList(), toolbar_set.left_toolbar);
     }
     if (mToolbars[LLToolBarEnums::TOOLBAR_RIGHT])
     {
         toolbar_set.right_toolbar.button_display_mode = mToolbars[LLToolBarEnums::TOOLBAR_RIGHT]->getButtonType();
+        storeToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_RIGHT], toolbar_set.right_toolbar);   // <plus> toolbar-menu </plus>
         addToToolset(mToolbars[LLToolBarEnums::TOOLBAR_RIGHT]->getCommandsList(), toolbar_set.right_toolbar);
     }
     if (mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM])
     {
         toolbar_set.bottom_toolbar.button_display_mode = mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM]->getButtonType();
+        storeToolbarLayout(mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM], toolbar_set.bottom_toolbar);   // <plus> toolbar-menu </plus>
         addToToolset(mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM]->getCommandsList(), toolbar_set.bottom_toolbar);
     }
 
@@ -592,6 +623,13 @@ void LLToolBarView::draw()
 
 void LLToolBarView::startDragTool(S32 x, S32 y, LLToolBarButton* toolbarButton)
 {
+    // <plus> toolbar-menu: locked bars cannot be rearranged
+    if (toolbarsLocked())
+    {
+        return;
+    }
+    // </plus>
+
     resetDragTool(toolbarButton);
 
     // Flag the tool dragging but don't start it yet
@@ -600,6 +638,13 @@ void LLToolBarView::startDragTool(S32 x, S32 y, LLToolBarButton* toolbarButton)
 
 bool LLToolBarView::handleDragTool( S32 x, S32 y, const LLUUID& uuid, LLAssetType::EType type)
 {
+    // <plus> toolbar-menu
+    if (toolbarsLocked())
+    {
+        return false;
+    }
+    // </plus>
+
     if (LLToolDragAndDrop::getInstance()->isOverThreshold( x, y ))
     {
         if (!gToolBarView->mDragStarted)
@@ -639,6 +684,13 @@ bool LLToolBarView::handleDropTool( void* cargo_data, EDragAndDropType cargo_typ
         resetDragTool(NULL);
         return false;
     }
+    // <plus> toolbar-menu
+    if (toolbarsLocked())
+    {
+        resetDragTool(NULL);
+        return false;
+    }
+    // </plus>
     bool handled = false;
     LLInventoryObject* inv_item = static_cast<LLInventoryObject*>(cargo_data);
 

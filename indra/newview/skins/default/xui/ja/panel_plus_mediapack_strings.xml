@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel name="plus_mediapack_strings">
+	<string name="what_browser">ブラウザ</string>
+	<string name="what_stream">音楽・動画</string>
+	<string name="what_both">ブラウザと音楽・動画</string>
+	<string name="kind_browser">ブラウザ</string>
+	<string name="kind_stream">音楽・動画</string>
+	<string name="pack_name">[NAME]（約 [SIZE] MB）</string>
+
+	<string name="st_unavailable">この版では取得できません</string>
+	<string name="st_shipped">このビューワに同梱されています</string>
+	<string name="st_notinstalled">未導入</string>
+	<string name="st_queued">順番待ち</string>
+	<string name="st_waiting">ほかの Charis が取得中です</string>
+	<string name="st_downloading">取得中 [PERCENT]%（[DONE]/[TOTAL] MB）</string>
+	<string name="st_verifying">取得したファイルを確認中…</string>
+	<string name="st_extracting">展開中 [PERCENT]%</string>
+	<string name="st_ready">導入済み</string>
+	<string name="st_failed">失敗: [WHY]</string>
+	<string name="st_corrupt">壊れている可能性があります</string>
+	<string name="st_removing">削除中…</string>
+	<string name="why_network">回線がつながらないか、途中で切れました</string>
+	<string name="why_size">ファイルが想定より大きいです</string>
+	<string name="why_hash">取得したファイルが想定と違います</string>
+	<string name="why_disk">ディスクに書き込めません</string>
+	<string name="why_archive">書庫の中身が想定と違います</string>
+	<string name="why_busy">使用中です。ほかの Charis を閉じてから、もう一度どうぞ</string>
+	<string name="why_other">エラーが起きました（詳しくはログ）</string>
+	<string name="refused">いまは始められません。少し待ってから、もう一度お試しください。</string>
+
+	<string name="band_ask">[WHAT]の部品（約 [SIZE] MB）を取得しますか？ github.com から 1 回だけ取得し、いつでも削除できます。</string>
+	<string name="band_update">[WHAT]の部品が新しくなりました（約 [SIZE] MB）。取得しますか？</string>
+	<string name="band_retry">[WHAT]の部品を取得できなかったか、壊れています。もう一度取得しますか？（約 [SIZE] MB）</string>
+	<string name="band_hint">毎回の確認が気になる場合は、「今後は聞かない」を選べます。</string>
+	<string name="band_row">[NAME]（約 [SIZE] MB）</string>
+
+	<string name="chip_offer">[WHAT]の部品（約 [SIZE] MB）を取得しますか？</string>
+	<string name="chip_need_stream">音楽・動画の部品を導入すると再生できます（約 [SIZE] MB）</string>
+	<string name="chip_get">取得する</string>
+	<string name="chip_cancel">中止</string>
+	<string name="chip_retry">もう一度</string>
+	<string name="chip_reget">再取得</string>
+	<string name="chip_tip_progress">部品はバックグラウンドで取得しています。ビューワはそのまま使えます。中止すると、取得途中のものは捨てられます。</string>
+	<string name="chip_tip_problem">部品を入れられなかったか、壊れています。環境設定 > セットアップ の「メディア部品」からも操作できます。× で隠します。</string>
+	<string name="chip_tip_offer">github.com から 1 回だけ取得し、いつでも削除できます。× で隠します。</string>
+	<string name="chip_tip_need">区画の音楽・動画の再生にこの部品が要ります。× で隠します。</string>
+
+	<string name="g_title_window">ブラウザ部品を導入していません</string>
+	<string name="g_body_window">この窓の表示にはブラウザ部品（約 [SIZE] MB）が要ります。github.com から 1 回だけ取得し、いつでも削除できます。</string>
+	<string name="g_title_login">ここのお知らせの表示にはブラウザ部品が要ります</string>
+	<string name="g_body_login">取得しなくてもログインできます。部品は約 [SIZE] MB で、github.com から 1 回だけ取得します。</string>
+	<string name="g_title_tos">規約の表示にはブラウザ部品が要ります</string>
+	<string name="g_body_tos">部品（約 [SIZE] MB）を取得してここで読むか、標準のブラウザで規約を開いて読んでから、下のチェックを入れてください。</string>
+	<string name="g_get">導入する</string>
+	<string name="g_get_tos">導入して表示</string>
+	<string name="g_retry">もう一度</string>
+	<string name="g_reget">再取得</string>
+	<string name="g_open">標準のブラウザで開く</string>
+	<string name="g_open_tos">標準のブラウザで規約を開く</string>
+	<string name="g_cancel">中止</string>
+
+	<string name="s_get">取得</string>
+	<string name="s_retry">もう一度</string>
+	<string name="s_reget">再取得</string>
+</panel>

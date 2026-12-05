@@ -541,6 +541,61 @@ public:
     // A face pool goes (~LLFacePool): its slot is free.
     void onWorldPoolGone(const LLFacePool* pool);
 
+    // <plus> fullbright-diag (research/419): reading only, for plus/fullbrightdiag
+    // What the records hold of a batch now. Only for a batch with a record (record not 0):
+    // desc_now: describe() answers for it now (why_now: else why not), desc_same: and the
+    // record was written from the same description (its texture numbers, place, bounds,
+    // material values), model_same / uv_same: its model / texture matrix is the one its
+    // row was made for and the row still holds it (shadowRecord's test, and the texture
+    // matrix's). describe() is not asked of a batch without a record (for a rigged one it
+    // would ask its avatar for a palette row). cut_main: its group was cut by the last main
+    // view (by the group's id in that view's visible bits: its batches of the cut passes
+    // left to the scene); pass_cut_main: that view cut the batch's pass.
+    struct DiagInfo
+    {
+        bool known = false;             // a batch of a target pass the records track
+        U32 record = 0;
+        U32 glow_record = 0;
+        U32 pass = 0;
+        bool pending = false;
+        bool list = false;
+        const char* refused = "";       // why it has no record ("": none given)
+        U32 model_slot = 0;
+        U32 texture_slot = 0;
+        U32 textures[SCENE_TEX_USED] = {};
+        bool desc_now = false;
+        const char* why_now = "";
+        bool desc_same = false;
+        bool desc_asked = false;        // fullbright-diag2: desc_now and desc_same were asked
+        bool model_same = false;
+        bool uv_same = false;
+        U32 group_id = 0;
+        U32 group_records = 0;
+        U32 group_pending = 0;
+        U32 group_refused = 0;
+        bool resident = false;
+        bool group_drawable = false;
+        bool cut_main = false;
+        bool pass_cut_main = false;
+        bool scene_drawing = false;
+    };
+    // fullbright-diag2: DiagDescribe::No, not described again (desc_asked false).
+    enum class DiagDescribe : U8 { Yes, No };
+    bool diagInfo(const LLDrawInfo& info, DiagInfo& out, DiagDescribe describe = DiagDescribe::Yes) const;
+    static const char* refusalName(U32 why);
+    // fullbright-diag2: how the last main view drew the batch (looked up by its address only,
+    // nothing of it read): DIAG_NONE no record (or not a batch the records track), DIAG_USUAL a
+    // record but drawn the usual way, DIAG_RECORDS drawn from its record. record: its record.
+    enum DiagDrawn : U8 { DIAG_NONE, DIAG_USUAL, DIAG_RECORDS };
+    DiagDrawn diagDrawn(const LLDrawInfo* info, U32& record) const;
+    // fullbright-diag2: the PASS_FULLBRIGHT batches (and its rigged map's) the last main view
+    // drew from their records, with their groups (live: the records' own lists), at most max.
+    void diagFullbrightDrawn(std::vector<std::pair<const LLDrawInfo*, LLSpatialGroup*>>& out, size_t max) const;
+    bool diagCutInMain(U32 group_id) const;
+    // fullbright-diag2: the group of a batch the records track (null: none; live while it is tracked).
+    LLSpatialGroup* diagGroupOf(const LLDrawInfo* info) const;
+    // </plus>
+
 private:
     struct InfoState
     {
@@ -669,7 +724,12 @@ private:
     const LLGLSLShader* alphaDrawnByScene(const LLDrawInfo& info) const;
     bool glowDrawnByScene(const LLDrawInfo& info) const;
     // research/205 (vk-s3a6): the glow record's description from its batch's record's.
-    static bool describeGlow(const LLRHI::SceneRecordDesc& desc, LLRHI::SceneRecordDesc& glow);
+    // <plus> fullbright-diag3 fix (research/419): describeGlow takes the batch (its glow program's arrays);
+    // describeStreams: the arrays the pass's program reads of the batch's buffer (SceneRecordDesc::streams;
+    // none with LLRHI_SCENE_FULLBRIGHT_FIX=off).
+    static bool describeGlow(const LLDrawInfo& info, const LLRHI::SceneRecordDesc& desc, LLRHI::SceneRecordDesc& glow);
+    static void describeStreams(const LLDrawInfo& info, U32 pass, LLRHI::SceneRecordDesc& desc);
+    // </plus>
     void dropGlow(InfoState& state);
     // research/205 3a-5: the group's spans as its draw map and records are
     // now (into the vectors given), and the cached ones checked against them.

@@ -698,9 +698,20 @@ namespace
 
 namespace plus::avatarrefl
 {
+    namespace
+    {
+        S32 sPlanarPassDepth = 0;
+    }
+
+    bool inPlanarPass()
+    {
+        return sPlanarPassDepth > 0;
+    }
+
     CubeSnapshotScope::CubeSnapshotScope()
         : mSavedCubeSnapshot(gCubeSnapshot), mSavedRadiancePass(gPipeline.mReflectionMapManager.isRadiancePass())
     {
+        ++sPlanarPassDepth;
         gCubeSnapshot = true;
         gPipeline.mReflectionMapManager.plusSetRadiancePass(true);
     }
@@ -709,6 +720,7 @@ namespace plus::avatarrefl
     {
         gPipeline.mReflectionMapManager.plusSetRadiancePass(mSavedRadiancePass);
         gCubeSnapshot = mSavedCubeSnapshot;
+        --sPlanarPassDepth;
     }
 
     bool mirrorAvatars()

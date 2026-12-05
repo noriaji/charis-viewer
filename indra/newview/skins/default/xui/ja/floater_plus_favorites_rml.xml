@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="plus_favorites" title="お気に入り">
+  <string name="filter_hint">名前で絞り込み</string>
+  <string name="col_name">名前</string>
+  <string name="col_type">種類</string>
+  <string name="empty">お気に入りに入れたアイテムはまだありません。</string>
+  <string name="more_rows">ほか [COUNT] 件は表示していません。絞り込みで減らしてください。</string>
+  <string name="opt_folders">フォルダ</string>
+  <string name="tip_opt_folders">お気に入りのフォルダを、中身ごとツリーで表示します（インベントリの「お気に入り」タブと同じ）。オフ: 印を付けた物を 1 つの一覧に並べます。</string>
+  <string name="open">開く</string>
+  <string name="show">場所を表示</string>
+  <string name="unfavorite">外す</string>
+  <string name="tip_open">インベントリでダブルクリックした時と同じ動作をします（Enter でも同じ。着られる物は着脱、ランドマークやノートカードは開く、など）</string>
+  <string name="tip_show">選んだお気に入りをインベントリで表示します</string>
+  <string name="tip_unfavorite">選んだお気に入りを一覧から外します（インベントリには残ります）</string>
+  <string name="type_folder">フォルダ</string>
+  <string name="type_clothing">衣類</string>
+  <string name="type_bodypart">身体パーツ</string>
+  <string name="type_object">オブジェクト</string>
+  <string name="type_landmark">ランドマーク</string>
+  <string name="type_notecard">ノートカード</string>
+  <string name="type_texture">テクスチャ</string>
+  <string name="type_sound">サウンド</string>
+  <string name="type_animation">アニメーション</string>
+  <string name="type_gesture">ジェスチャー</string>
+  <string name="type_script">スクリプト</string>
+  <string name="type_mesh">メッシュ</string>
+  <string name="type_material">マテリアル</string>
+  <string name="type_settings">設定</string>
+  <string name="type_callingcard">コーリングカード</string>
+  <string name="type_other">その他</string>
+  <string name="rml_unavailable">セーフモードでは RmlUi を使いません。</string>
+  <string name="rml_failed">ページを読み込めませんでした（理由はログにあります）。設定 PlusRmlUiWindows をオフにして再起動すると、これまでの窓になります。</string>
+</floater>

@@ -87,6 +87,12 @@ namespace plus::avatarrefl
         const bool mSavedCubeSnapshot;
         const bool mSavedRadiancePass;
     };
+
+    // A CubeSnapshotScope is alive: one of the planar passes (the water mirror, the avatars' reflection) is being
+    // drawn. Unlike a reflection probe's, it is drawn again within a few frames (the water mirror every
+    // PlusWaterMirrorRate frames, a hero probe's mirror every RenderHeroProbeUpdateRate), so a flash of the sky
+    // shown in it stays only until then. Main thread.
+    bool inPlanarPass();
 }
 
 #endif // PLUS_AVATARREFL_H

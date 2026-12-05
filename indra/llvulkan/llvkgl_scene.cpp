@@ -488,6 +488,7 @@ namespace
         void abortDraws() override;
         LLVKScene::ThreadDraws* beginThreadDraws(U32 pass, bool secondary) override;    // research/208 S3 (13.3: secondary)
         std::string takeReport(U32 frames) override;
+        bool diagTexture(U32 ref, U32 table_slot, LLRHI::Scene::DiagTexture& out) override;    // fullbright-diag2 (research/419)
 
     private:
         bool gather(Program& program);
@@ -1870,6 +1871,42 @@ namespace
             LL_WARNS("VKScene") << "pass head (research/208 S1): a chunk's bind failed after the pass's admission; "
                                    "the passes are compared again before they bind from their heads" << LL_ENDL;
         }
+    }
+
+    // fullbright-diag2 (research/419): reading only (checkSlot reads the bindless table; sampler_for
+    // makes the sampler a draw of the texture would make, as textureSlot does).
+    bool SceneBinder::diagTexture(U32 ref, U32 table_slot, LLRHI::Scene::DiagTexture& out)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(sLock);
+        out = LLRHI::Scene::DiagTexture();
+        out.table_slot = table_slot;
+        const TexRefEntry* e = texref_entry(ref);
+        if (!e)
+        {
+            return true;
+        }
+        out.live = true;
+        out.image = e->image;
+        out.pub_slot1 = e->pub.slot1;
+        out.name_slot1 = e->image ? published_slot(e->image) : 0;
+        const Texture* tex = e->image ? sTextures.find(e->image) : nullptr;
+        if (!tex)
+        {
+            return true;
+        }
+        out.texture = true;
+        out.has_image = tex->image != VK_NULL_HANDLE;
+        out.defined_levels = tex->defined_levels;
+        out.bindless_slot = tex->bindless_slot;
+        out.has_view = tex->view != VK_NULL_HANDLE;
+        out.width = tex->width;
+        out.height = tex->height;
+        out.bc7 = tex->bcn_encoded;
+        if (out.has_view && table_slot != LLVKBindless::WHITE_SLOT)
+        {
+            out.table_check = LLVKBindless::checkSlot(table_slot, e->image, tex->view, sampler_for(tex, false), tex->view_serial);
+        }
+        return true;
     }
 
     std::string SceneBinder::takeReport(U32 frames)

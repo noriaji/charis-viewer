@@ -59,4 +59,15 @@
            is_running_function="Floater.IsOpen"
            is_running_parameters="plus_group_titles"
            />
+  <!-- favoriteswindow: the inventory's Favorites tab in a window of its own (plus/favoriteswindow). The inventory's own star. -->
+  <command name="plus_favorites"
+           available_in_toybox="true"
+           icon="Inv_Favorite_Star_Full"
+           label_ref="Command_PlusFavorites_Label"
+           tooltip_ref="Command_PlusFavorites_Tooltip"
+           execute_function="Floater.Toggle"
+           execute_parameters="plus_favorites"
+           is_running_function="Floater.IsOpen"
+           is_running_parameters="plus_favorites"
+           />
 </commands>

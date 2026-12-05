@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Media parts window (plus/mediapack/mediapacksettings.cpp, research/415 3.1.1), RmlUi: the frame and the words. The content
+  is app_settings/plus/rmlui/mediapack.rml in a plus_rml_view filling the floater under its 18 px header; what the code
+  composes (the packs' names and states, the get button's word) is panel_plus_mediapack_strings.xml's. Opened from
+  Preferences > Setup (panel_plus_prefs_mediapack.xml, function Plus.MediaPack.Open). reuse_instance="false": a closed
+  window is destroyed.
+  Size (1080 base): 480 x 358: two packs of 100 each (name, state line, a bar, buttons), the "how to ask" row, the note.
+  ja: the longest button, "ファイルから導入…" (9 characters, about 153 at 17 px), is the word and 12 at each side: it fits the 480 wide window
+  (a card shows at most three buttons together: about 340).
+-->
+<floater
+ positioning="specified"
+ save_rect="true"
+ save_visibility="false"
+ single_instance="true"
+ reuse_instance="false"
+ can_resize="false"
+ can_minimize="true"
+ can_close="true"
+ legacy_header_height="18"
+ height="358"
+ width="480"
+ layout="topleft"
+ name="plus_mediapack"
+ title="MEDIA PARTS">
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_file">Install from a file...</string>
+    <string name="tip_get">Gets this part from github.com, once. You can go on using the viewer.</string>
+    <string name="tip_cancel">Stops what is going on and throws away what came so far.</string>
+    <string name="tip_remove">Removes this part from this computer. What uses it stops (a page stays and comes back when the part is back).</string>
+    <string name="tip_file">Installs the part from a zip you got from the download page of Charis Viewer (it is checked as a download is). For a computer that may not reach github.com.</string>
+    <string name="consent_label">When the viewer starts without the parts:</string>
+    <string name="consent_ask">Ask me at every start</string>
+    <string name="consent_auto">Get them without asking</string>
+    <string name="consent_never">Do not ask</string>
+    <string name="tip_consent">Whatever is chosen here, a window that needs the browser part and this window can always get it.</string>
+    <string name="where">The parts are fetched from github.com only when you press Get (or have chosen to get them without asking), and are kept in %LOCALAPPDATA%\CharisViewer\media-pack. A new version of a part is asked about first. Browsers and music/video do not work without them; everything else does.</string>
+    <string name="rml_unavailable">RmlUi is not used in safe mode.</string>
+    <string name="rml_failed">The page could not be loaded (the log says why).</string>
+    <plus_rml_view
+     name="body"
+     document="mediapack.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="18"
+     width="480"
+     height="340" />
+</floater>

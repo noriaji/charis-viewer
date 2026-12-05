@@ -459,7 +459,8 @@ public:
     static void init(const std::string& gamecontrollerdb_path,
         LoadSettingsFn loadSettings,
         SaveSettingsFn saveSettings,
-        std::function<void()> updateUI);
+        std::function<void()> updateUI,
+        std::function<void(const char*)> mark = nullptr); // <plus> mark: startup trace (research/414 G) </plus>
     static void terminate();
 
     static const std::list<LLGameControl::Device>& getDevices();

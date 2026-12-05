@@ -31,12 +31,14 @@ vec3 srgb_to_linear(vec3 col);
 vec3 linear_to_srgb(vec3 col);
 
 uniform float sky_hdr_scale;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s29): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 vec3 atmosFragLighting(vec3 light, vec3 additive, vec3 atten)
 {
     light *= atten.r;
     additive = srgb_to_linear(additive*2.0);
     additive *= sky_hdr_scale;
+    additive *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s29): the haze is the sky's light: the main light's factor, on the linear light </plus>
     light += additive;
     return light;
 }

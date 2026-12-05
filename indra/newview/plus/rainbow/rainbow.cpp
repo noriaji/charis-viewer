@@ -86,9 +86,6 @@ namespace plus::rainbow
         constexpr F32 NIGHT_SUN_Z_FULL = -0.105f;
         constexpr F32 MOON_Z_FULL = 0.0175f;
 
-        // softenLightF.glsl's final_scale in a classic sky (classic_mode)
-        constexpr F32 CLASSIC_FINAL_SCALE = 1.1f;
-
         F32 smooth01(F32 t)
         {
             t = llclamp(t, 0.f, 1.f);
@@ -118,19 +115,6 @@ namespace plus::rainbow
             }
             return 0.f;
         }
-
-        // Under "no post" (plus::isNoPost) the most a channel of the sky's linear light may reach with the
-        // bow: 1 on the screen through softenLightF.glsl's sky_hdr_scale and its classic 1.1; else 0 (none:
-        // the tone mapping and skyF.glsl's clamp hold an HDR sky)
-        F32 ceiling(const LLSettingsSky& sky)
-        {
-            if (!plus::isNoPost(&sky))
-            {
-                return 0.f;
-            }
-            const F32 scale = plus::skyscreen::current(&sky).hdr_scale * (plus::isClassicSky(&sky) ? CLASSIC_FINAL_SCALE : 1.f);
-            return 1.f / llmax(scale, 1e-3f);
-        }
     }
 
     bool enabled()
@@ -159,6 +143,6 @@ namespace plus::rainbow
         shader.uniform4f(sRainbow, strength, kind.radius, kind.supernumerary, kind.secondary);
         shader.uniform4f(sTwin, kind.twin_radius, kind.twin_shrink * DEG_TO_RAD, kind.twin_share, 0.f);
         shader.uniform4f(sLook, kind.tint[0], kind.tint[1], kind.tint[2], kind.saturation);
-        shader.uniform1f(sCeiling, ceiling(sky));
+        shader.uniform1f(sCeiling, plus::skyscreen::noPostCeiling(sky));
     }
 }

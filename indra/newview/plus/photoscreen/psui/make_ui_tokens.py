@@ -1121,6 +1121,17 @@ def to_png_bytes(arr):
     return buf.getvalue()
 
 
+# Official images that other code asks for by the same file with its own settings (a clamp or a wrap, or its own copy of the
+# texture): they are made when the image list is, not on first use (PlusLazyUIImages, research/414 section 3 and 11):
+# the made-early ones keep the order the official viewer gives them. Names of skins/default/textures/textures.xml
+# (file_name and use_mips stay the official ones: only preload is laid over).
+PRELOAD_NAMES = (
+    'silhouette.j2c', 'NoEntryLines', 'NoEntryPassLines', 'transparent.j2c',   # asked for again by doPreloadImages (a separate copy for transparent.j2c: kept to be safe)
+    'pixiesmall.j2c',                                                          # the default particle image, made before the list
+    'cloud-particle.j2c', 'script_error.j2c', 'Inv_Mesh',                      # LLVOAvatar, LLFloaterScriptDebug, LLVOVolume ask for the file
+)
+
+
 def make_textures_xml(entries):
     out = ['<?xml version="1.0" encoding="utf-8" standalone="yes" ?>',
            GENERATED_XML.rstrip('\n') % os.path.relpath(HERE, NEWVIEW).replace('\\', '/'),
@@ -1135,6 +1146,8 @@ def make_textures_xml(entries):
         if scale:
             line += ' scale.left="%d" scale.top="%d" scale.right="%d" scale.bottom="%d"' % scale
         out.append(line + ' />')
+    out.append('  <!-- made with the list, not on first use (PRELOAD_NAMES) -->')
+    out += ['  <texture name="%s" preload="true" />' % n for n in PRELOAD_NAMES]
     out += ['</textures>', '']
     return '\n'.join(out)
 

@@ -155,6 +155,11 @@ namespace plus::psui::style
             { "PsTlSmooth",             &detail::Colors::TL_SMOOTH },
             { "PsTlLinear",             &detail::Colors::TL_LINEAR },
             { "PsTlFail",               &detail::Colors::TL_FAIL },
+            { "PsInvFolderTab",         &detail::Colors::INV_FOLDER_TAB },
+            { "PsInvFolderBody",        &detail::Colors::INV_FOLDER_BODY },
+            { "PsInvFolderFront",       &detail::Colors::INV_FOLDER_FRONT },
+            { "PsInvFolderFrame",       &detail::Colors::INV_FOLDER_FRAME },
+            { "PsInvFolderStar",        &detail::Colors::INV_FOLDER_STAR },
         };
     }
 

@@ -683,6 +683,8 @@ bool idle_startup()
             LLNotificationsUtil::add(gViewerWindow->getInitAlert());
         }
 
+        plus::loginfast::startMark("STATE_FIRST: feature notifications done"); // <plus> startup trace (research/413) </plus>
+
         //-------------------------------------------------
         // Init the SOCKS 5 proxy if the user has configured
         // one. We need to do this early in case the user
@@ -719,6 +721,7 @@ bool idle_startup()
             // Otherwise, we'll display a reasonable error message that IS translatable.
             LLAppViewer::instance()->earlyExit("BadInstallation");
         }
+        plus::loginfast::startMark("STATE_FIRST: proxy and xui_version.xml done"); // <plus> startup trace (research/413) </plus>
         //
         // Statistics stuff
         //
@@ -730,6 +733,7 @@ bool idle_startup()
 
         // Load the throttle settings
         gViewerThrottle.load();
+        plus::loginfast::startMark("STATE_FIRST: autopilot and throttle loaded"); // <plus> startup trace (research/413) </plus>
 
         //
         // Initialize messaging system
@@ -869,6 +873,7 @@ bool idle_startup()
         }
 
         LL_INFOS("AppInit") << "Message System Initialized." << LL_ENDL;
+        plus::loginfast::startMark("STATE_FIRST: message system and xfer started"); // <plus> startup trace (research/413) </plus>
 
         //-------------------------------------------------
         // Init audio, which may be needed for prefs dialog
@@ -915,6 +920,7 @@ bool idle_startup()
         }
 
         LL_INFOS("AppInit") << "Audio Engine Initialized." << LL_ENDL;
+        plus::loginfast::startMark("STATE_FIRST: audio engine (OpenAL) done"); // <plus> startup trace (research/413) </plus>
 
         if (LLTimer::knownBadTimer())
         {
@@ -923,6 +929,7 @@ bool idle_startup()
 
 #ifdef LL_DISCORD
         LLAppViewer::initDiscordSocial();
+        plus::loginfast::startMark("STATE_FIRST: Discord done"); // <plus> startup trace (research/413) </plus>
 #endif
 
         //
@@ -960,6 +967,7 @@ bool idle_startup()
             show_connect_box = true;
         }
         if (plus::rlv::mustShowLoginScreen()) show_connect_box = true; // <plus> rlv: with RLVa on, always show the login screen so it can be turned off (plus/rlv) </plus>
+        plus::loginfast::startMark("STATE_FIRST: credentials and login info done"); // <plus> startup trace (research/413) </plus>
 
         //setup map of datetime strings to codes and slt & local time offset from utc
         // *TODO: Does this need to be here?
@@ -1310,6 +1318,11 @@ bool idle_startup()
 
     if(STATE_LOGIN_PROCESS_RESPONSE == LLStartUp::getStartupState())
     {
+        // <plus> game input init (research/414 G): the request is out (LLLoginInstance::connect() above started it,
+        // the HTTP runs on its own thread), so the 0.2 to 0.4 seconds go into the wait for the response. A no-op
+        // after the first time; the login can come back here after a failed try.
+        LLAppViewer::instance()->ensureGameControl();
+        // </plus>
         // Generic failure message
         std::ostringstream emsg;
         emsg << LLTrans::getString("LoginFailedHeader") << "\n";
@@ -1477,8 +1490,10 @@ bool idle_startup()
         }
         else if(LLLoginInstance::getInstance()->authSuccess())
         {
+            const F64 process_begin = LLTimer::getTotalSeconds(); // <plus> login timeline (research/397) </plus>
             if(process_login_success_response())
             {
+                plus::loginfast::markResponseProcessed(LLTimer::getTotalSeconds() - process_begin); // <plus> login timeline (research/397) </plus>
                 // Pass the user information to the voice chat server interface.
                 LLVoiceClient::getInstance()->userAuthorized(gUserCredential->userID(), gAgentID);
                 // create the default proximal channel
@@ -1506,6 +1521,7 @@ bool idle_startup()
     //---------------------------------------------------------------------
     if (STATE_WORLD_INIT == LLStartUp::getStartupState())
     {
+        LLAppViewer::instance()->ensureGameControl(); // <plus> game input init, as a guard (research/414 G) </plus>
         set_startup_status(0.30f, LLTrans::getString("LoginInitializingWorld"), gAgent.mMOTD);
         do_startup_frame();
 
@@ -2138,6 +2154,11 @@ bool idle_startup()
         // In case agent or library skeleton were not consumed due to
         // have_agent_skel or have_lib_skel being false, cancel to
         // drop and clear unused requests.
+        // <plus> login inventory marks (research/410 A): the two skeletons' wait and merge times, and the size of the model
+        plus::loginfast::markInvSkeleton(gInventory.getLibrarySkeletonWaitTime(), gInventory.getLibrarySkeletonLoadTime(),
+            gInventory.getAgentSkeletonWaitTime(), gInventory.getAgentSkeletonLoadTime(),
+            gInventory.getCategoryCount(), gInventory.getItemCount());
+        // </plus>
         gInventory.cancelCacheLoad();
 
         LLStartUp::setStartupState(STATE_INVENTORY_SEND2);
@@ -2245,7 +2266,9 @@ bool idle_startup()
 
         // This method MUST be called before gInventory.findCategoryUUIDForType because of
         // gInventory.mIsAgentInvUsable is set to true in the gInventory.buildParentChildMap.
+        LLTimer parent_child_timer; // <plus> login inventory marks (research/410 A) </plus>
         gInventory.buildParentChildMap();
+        plus::loginfast::markInvParentChild(parent_child_timer.getElapsedTimeF64(), gInventory.isInventoryUsable()); // <plus> login inventory marks (research/410 A) </plus>
 
         // If buildParentChildMap succeeded, inventory will now be in
         // a usable state and gInventory.isInventoryUsable() will be
@@ -2273,9 +2296,11 @@ bool idle_startup()
     {
         if (!LLInventoryModel::isSysFoldersReady())
         {
+            plus::loginfast::onSystemFoldersWait(LLInventoryModel::getPendingSystemFolders()); // <plus> login inventory guard: a wait over 30 s is warned of once (research/410 B6) </plus>
             do_startup_frame();
             return false;
         }
+        plus::loginfast::markInvSysFolders(); // <plus> login inventory marks (research/410 A) </plus>
 
         LLInventoryModelBackgroundFetch::instance().start();
         LLAppearanceMgr::instance().initCOFID();
@@ -2295,8 +2320,11 @@ bool idle_startup()
         // bits, and in general it isn't true that inventory
         // initialization generates all types of changes. Maybe add an
         // INITIALIZE mask bit instead?
+        LLTimer inv_notify_timer; // <plus> login inventory marks (research/410 A) </plus>
+        plus::loginfast::markInvNotified(); // <plus> login inventory guard: from here the observers and what waited for this notification are told (research/410 B1) </plus>
         gInventory.addChangedMask(LLInventoryObserver::ALL, LLUUID::null);
         gInventory.notifyObservers();
+        const F64 inv_notify_s = inv_notify_timer.getElapsedTimeF64(); // <plus> login inventory marks (research/410 A) </plus>
 
         do_startup_frame();
 
@@ -2307,6 +2335,7 @@ bool idle_startup()
         LLInventoryModel::registerCallbacks(msg);
         LL_INFOS() << " Landmark" << LL_ENDL;
         LLLandmark::registerCallbacks(msg);
+        plus::loginfast::flushInventoryReady(); // <plus> login inventory guard: what waited for the inventory (friend folders, marketplace folder) goes now that the replies are handled (research/410 B2) </plus>
         do_startup_frame();
 
         // request all group information
@@ -2315,7 +2344,9 @@ bool idle_startup()
         do_startup_frame();
         // Create the inventory views
         LL_INFOS() << "Creating Inventory Views" << LL_ENDL;
+        LLTimer inv_window_timer; // <plus> login inventory marks (research/410 A) </plus>
         LLFloaterReg::getInstance("inventory");
+        plus::loginfast::markInvCallbacks(inv_notify_s, inv_window_timer.getElapsedTimeF64()); // <plus> login inventory marks (research/410 A) </plus>
         do_startup_frame();
         LLStartUp::setStartupState( STATE_MISC );
         do_startup_frame();

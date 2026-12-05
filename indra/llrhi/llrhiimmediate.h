@@ -71,10 +71,16 @@ namespace LLRHI
         U32 attribute_count = 0;
     };
 
-    // LLRHI_IMMEDIATE_RING=1 turns the fast path on (off by default).
+    // On by default since research/398; LLRHI_IMMEDIATE_RING=0 turns the fast path off (the VB cache path).
     // research/137 N7 adds the cue immediatering.toggle, which flips it; it is
     // read at every flush.
     extern bool sImmediateRing;
+
+    // Held true by the replay capture while it records (llrhireplaycapture.cpp): the ring's
+    // record() calls the backend's direct draw itself, past the capture's wrapper on
+    // sDirectDraw, so the UI's draws would be missing from the capture. immediateRing() is
+    // false while this is set; sImmediateRing and its cue are not touched. Any thread.
+    extern std::atomic<bool> sImmediateSuspended;
 
     // Set by the Vulkan backend. Records the draw with the current state;
     // false: nothing was recorded (no frame being recorded, a probe list
@@ -93,7 +99,8 @@ namespace LLRHI
     // (LLVertexBuffer::drawNative's conditions).
     inline bool immediateRing()
     {
-        return sImmediateRing && sImmediateDraw && sGLDrawsDisabled && sDirect && sDirectDraw;
+        return sImmediateRing && !sImmediateSuspended.load(std::memory_order_relaxed) && sImmediateDraw && sGLDrawsDisabled &&
+               sDirect && sDirectDraw;
     }
 }
 

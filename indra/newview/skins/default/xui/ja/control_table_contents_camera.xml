@@ -97,5 +97,12 @@
 	<rows name="camera_path_play" value="camera_path_play">
 		<columns name="lst_action" tool_tip="カメラ演出を最初の点から再生します。再生中に押すと止まります" value="カメラ演出の再生／停止"/>
 	</rows>
+	<!-- ウィンドウ（plus/windowmode） -->
+	<rows name="plus_window_actions" value="">
+		<columns label="ウィンドウ" name="lst_action"/>
+	</rows>
+	<rows name="window_borderless_toggle" value="window_borderless_toggle">
+		<columns name="lst_action" tool_tip="ボーダーレス全画面のオン／オフを切り替えます（既定は Alt+Enter）。文字の入力中でも効きます" value="ボーダーレス全画面の切り替え"/>
+	</rows>
 	<!-- /plus -->
 </contents>

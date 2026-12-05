@@ -69,12 +69,13 @@ namespace plus::photomode
         // The commands with a default key in app_settings/key_bindings.xml. A new one gets its default key
         // into the user's file once (addDefaultKeys), without bringing back the keys of the others.
         constexpr const char* COMMANDS[] = { "roll_left", "roll_right", "roll_reset", "photo_guide_toggle", "photo_guide_next",
-                                             "camera_path_add", "camera_path_play", "photo_screen_toggle" };
+                                             "camera_path_add", "camera_path_play", "photo_screen_toggle",
+                                             "window_borderless_toggle" }; // the last one is plus/windowmode's (Alt+Enter)
 
         // The commands the flycam's mode gets too, remembered apart (FLYCAM_PREFIX before the name):
         // photo_screen_toggle came to the flycam after it had come to the other modes. A user's file gets the key the
         // user has for it in the third person mode (addDefaultKeys), not the default.
-        constexpr const char* FLYCAM_COMMANDS[] = { "photo_screen_toggle" };
+        constexpr const char* FLYCAM_COMMANDS[] = { "photo_screen_toggle", "window_borderless_toggle" };
         constexpr char        FLYCAM_PREFIX[]   = "flycam:";
 
         // The commands that PlusPhotoKeysVersion 1 stood for, before each command was remembered on its own.

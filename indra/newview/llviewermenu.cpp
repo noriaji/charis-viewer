@@ -157,6 +157,7 @@
 #include "plus/flycammouse/flycammouse.h"
 #include "plus/rlv/rlvhooks.h"
 #include "plus/contactsets/peoplehooks.h"
+#include "plus/loginfast/loginfast.h"
 // </plus>
 
 using namespace LLAvatarAppearanceDefines;
@@ -443,6 +444,15 @@ LLSLMMenuUpdater::LLSLMMenuUpdater()
 }
 void LLSLMMenuUpdater::setMerchantMenu()
 {
+    // <plus> login inventory guard (research/410 B4): the merchant status can come back before the inventory
+    // is ready; then the marketplace listings folder is not found and, for a new merchant, would be asked for
+    // while the inventory cannot create it. Done once, right after the login's first inventory notification.
+    if (!plus::loginfast::invNotifyDone())
+    {
+        plus::loginfast::whenInventoryReady("merchant-menu", &set_merchant_SLM_menu);
+        return;
+    }
+    // </plus>
     // All other cases (new merchant, not merchant, migrated merchant): show the new Marketplace Listings menu and enable the tool
     if(!mMarketplaceListingsItem.isDead())
     {

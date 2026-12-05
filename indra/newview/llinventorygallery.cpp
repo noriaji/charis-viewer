@@ -57,6 +57,8 @@
 
 // <plus> protected folders (plus/invguard), folder icons (plus/invfoldericons)
 #include "plus/invfoldericons/invfoldericons.h"
+#include "plus/invthumbtip/invthumbtip.h"
+#include "lllayoutstack.h"
 #include "plus/invguard/invguard.h"
 #include "plus/rlv/rlvhooks.h"
 // </plus>
@@ -131,6 +133,7 @@ LLInventoryGallery::LLInventoryGallery(const LLInventoryGallery::Params& p)
 
     mUsername = gAgentUsername;
     LLStringUtil::toUpper(mUsername);
+    gIdleCallbacks.addFunction(plusIdle, (void*)this);   // <plus> invthumbtip </plus>
 }
 
 LLInventoryGallery::Params::Params()
@@ -174,6 +177,7 @@ LLInventoryGallery::~LLInventoryGallery()
     delete mFilter;
 
     gIdleCallbacks.deleteFunction(onIdle, (void*)this);
+    gIdleCallbacks.deleteFunction(plusIdle, (void*)this);   // <plus> invthumbtip </plus>
 
     while (!mUnusedRowPanels.empty())
     {
@@ -236,6 +240,7 @@ void LLInventoryGallery::setRootFolder(const LLUUID cat_id)
 
     mFolderID = cat_id;
     mItemsToSelect.clear();
+    mPlusAutoSelected.setNull(); // <plus> invexplorer: a choice put off is dropped with the rest (research/415) </plus>
     mSelectedItemIDs.clear();
     mItemBuildQuery.clear();
     mNeedsArrange = false;
@@ -331,7 +336,13 @@ void LLInventoryGallery::updateRootFolder()
         }
     }
 
-    LLOutfitObserver::instance().addCOFChangedCallback(boost::bind(&LLInventoryGallery::onCOFChanged, this));
+    // <plus> invexplorer: connected once (updateRootFolder runs at every root change, the center column's gallery follows its
+    // list's folder: one callback each time piled up), and cut when the gallery goes (research/415)
+    if (!mPlusCOFChanged.connected())
+    {
+        mPlusCOFChanged = LLOutfitObserver::instance().addCOFChangedCallback(boost::bind(&LLInventoryGallery::onCOFChanged, this));
+    }
+    // </plus>
 
     if (!mGalleryCreated)
     {
@@ -373,6 +384,116 @@ void LLInventoryGallery::draw()
         }
     }
 }
+
+// <plus> invthumbtip: the pictures of the folders are looked for in every tile of folder, drawn or not: a hidden tile
+// (the filter keeps the folders without a picture out of the grid) is not drawn, and the gallery itself is not drawn
+// while it has nothing to show, so only an idle callback can ask for the contents of the folders and move a folder
+// into the grid when its first image is known. A few tiles each quarter second, going round; the contents are asked
+// for through plus::invthumbtip::mayFetchFolder (limited). Only where the filter sorts by pictures (the grid of the
+// combination view): in a gallery that shows everything the drawn tiles look for themselves.
+void LLInventoryGallery::plusIdle(void* userdata)
+{
+    static_cast<LLInventoryGallery*>(userdata)->plusIdleTick();
+}
+
+void LLInventoryGallery::plusPictureChanged(const LLUUID& folder_id)
+{
+    // Only noted: it is told in the next idle callback (outside the inventory's notification), once for all.
+    mPlusChanged.insert(folder_id);
+}
+
+// Shown: no view above it is hidden, except the layout panel it is in (the combination view hides the panel of an
+// empty gallery, and the gallery must go on, to fill it); a minimized window is not shown.
+static bool plus_gallery_shown(const LLView* view)
+{
+    const LLView* own_panel = view->getParent();
+    if (!dynamic_cast<const LLLayoutPanel*>(own_panel))
+    {
+        own_panel = nullptr;
+    }
+    for (const LLView* v = view; v; v = v->getParent())
+    {
+        if (!v->getVisible() && v != own_panel)
+        {
+            return false;
+        }
+        const LLFloater* floater = dynamic_cast<const LLFloater*>(v);
+        if (floater && floater->isMinimized())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void LLInventoryGallery::plusIdleTick()
+{
+    constexpr F64 TICK_SECONDS     = 0.25;
+    constexpr F64 ARRANGE_SECONDS  = 0.5;    // the rows are arranged again at most this often
+    constexpr S32 MAX_FOLDERS_TICK = 128;    // folders looked at in a tick (a look: a few hash lookups in the inventory)
+    constexpr S32 MAX_TILES_TICK   = 512;    // tiles passed in a tick
+    if (!mGalleryCreated)
+    {
+        return;
+    }
+    const F64 now = LLTimer::getTotalSeconds();
+    if (!mPlusChanged.empty() && now >= mPlusNextArrange)
+    {
+        // The folders whose picture came or went: the filter's answer is asked again, the list under the grid sorts
+        // them again (a LABEL change refilters an item) and the rows are arranged again, once for all.
+        for (const LLUUID& id : mPlusChanged)
+        {
+            plus::invthumbtip::forgetGalleryPicture(id);
+            gInventory.addChangedMask(LLInventoryObserver::LABEL, id);
+        }
+        mPlusChanged.clear();
+        mPlusNextArrange = now + ARRANGE_SECONDS;
+        reArrangeRows();
+    }
+    if (mFilter->getFilterThumbnails() == LLInventoryFilter::FILTER_INCLUDE_THUMBNAILS)
+    {
+        return;
+    }
+    const bool on = plus::invthumbtip::galleryFolderOn();
+    const bool switched = on != mPlusOnSeen;
+    if ((!switched && !on) || now < mPlusNextTick)
+    {
+        return;
+    }
+    mPlusNextTick = now + TICK_SECONDS;
+    if (!plus_gallery_shown(this))
+    {
+        return;   // (not shown: nothing is asked for, a switch is followed when it shows)
+    }
+    mPlusOnSeen = on;
+    // A switch of the setting goes through all the tiles at once: each one follows it in plusRefreshFolderPicture, and
+    // the filter's answer changes for a folder whose picture does not (an outfit's only texture), so all are told.
+    auto it = switched ? mItemMap.begin() : mItemMap.upper_bound(mPlusTickCursor);
+    S32 folders = 0;
+    for (S32 tiles = 0; switched || (tiles < MAX_TILES_TICK && folders < MAX_FOLDERS_TICK); ++tiles)
+    {
+        if (it == mItemMap.end())
+        {
+            mPlusTickCursor.setNull();   // the next tick starts again from the first tile
+            return;
+        }
+        const LLUUID id = it->first;
+        LLInventoryGalleryItem* tile = it->second;
+        mPlusTickCursor = id;
+        ++it;   // (a tile that changes is noted, and the rows are arranged later: the map does not change here)
+        if (!tile || !tile->isFolder() || tile->isLink())
+        {
+            continue;
+        }
+        ++folders;
+        tile->plusRefreshFolderPicture();   // (tells plusPictureChanged when its picture comes or goes)
+        if (switched)
+        {
+            plusPictureChanged(id);
+        }
+    }
+}
+// </plus>
 
 void LLInventoryGallery::onVisibilityChange(bool new_visibility)
 {
@@ -1481,7 +1602,9 @@ void LLInventoryGallery::onFocusReceived()
         S32 n = llclamp((S32)(vert_offset / panel_size) * mItemsInRow, 0, (S32)(mIndexToItemMap.size() - 1) );
 
         LLInventoryGalleryItem* focus_item = mIndexToItemMap[n];
+        mPlusAutoSelected = focus_item->getUUID(); // <plus> invexplorer: this choice is not the user's (research/415) </plus>
         changeItemSelection(focus_item->getUUID(), true);
+        if (mItemsToSelect.empty()) mPlusAutoSelected.setNull(); // <plus> invexplorer: (a choice put off is told later: onIdle) </plus>
         focus_item->setFocus(true);
     }
 
@@ -2566,6 +2689,12 @@ LLUUID LLInventoryGallery::getOutfitImageID(LLUUID outfit_id)
 {
     LLUUID thumbnail_id;
     LLViewerInventoryCategory* cat = gInventory.getCategory(outfit_id);
+    // <plus> invthumbtip: any folder shows the first image in it (a registered picture is the caller's)
+    if (plus::invthumbtip::galleryFolderOn())
+    {
+        return plus::invthumbtip::folderPicture(cat).id;
+    }
+    // </plus>
     if (cat && cat->getPreferredType() == LLFolderType::FT_OUTFIT)
     {
         LLInventoryModel::cat_array_t cats;
@@ -2846,6 +2975,12 @@ bool LLInventoryGalleryItem::postBuild()
     mNameText = getChild<LLTextBox>("item_name");
     mTextBgPanel = getChild<LLPanel>("text_bg_panel");
     mThumbnailCtrl = getChild<LLThumbnailCtrl>("preview_thumbnail");
+    // <plus> invthumbtip
+    mPlusTileRect = mThumbnailCtrl->getRect();
+    mPlusFavIcon = getChild<LLIconCtrl>("fav_icon");
+    mPlusFavRect = mPlusFavIcon->getRect();
+    mPlusOn = plus::invthumbtip::galleryFolderOn();
+    // </plus>
 
     return true;
 }
@@ -2861,6 +2996,9 @@ void LLInventoryGalleryItem::setType(LLAssetType::EType type, LLInventoryType::E
     {
         mSortGroup = SG_NORMAL_FOLDER;
         LLUUID folder_id = mUUID;
+        // <plus> invthumbtip
+        mPlusFolderID = mIsLink ? LLUUID::null : mUUID;
+        // </plus>
         if (mIsLink)
         {
             LLInventoryObject* obj = gInventory.getObject(mUUID);
@@ -2872,6 +3010,12 @@ void LLInventoryGalleryItem::setType(LLAssetType::EType type, LLInventoryType::E
         LLViewerInventoryCategory* cat = gInventory.getCategory(folder_id);
         if (cat)
         {
+            // <plus> invthumbtip: the picture is made from this state (updateAddedItem), so the first look need not repeat it
+            mPlusSeenVersion = cat->getVersion();
+            mPlusSeenCount = cat->getDescendentCount();
+            mPlusSeenHeld = cat->getViewerDescendentCount();
+            mPlusNextForce = plus::invthumbtip::pictureRecheckAt(folder_id, LLTimer::getTotalSeconds());
+            // </plus>
             LLFolderType::EType preferred_type = cat->getPreferredType();
             icon_name = LLViewerFolderType::lookupIconName(preferred_type);
             // <plus> our #Charis folder has its own icon (plus/invfoldericons)
@@ -2930,8 +3074,90 @@ void LLInventoryGalleryItem::setFavorite(bool is_favorite)
     mNameText->setReadOnlyColor(is_favorite ? favorite_color : text_color);
 }
 
+// <plus> invthumbtip: in the large icons view, a folder with a picture is a simple folder with the whole picture in it
+void LLInventoryGalleryItem::plusApplyFolderLayout()
+{
+    const bool framed = mIsFolder && mPlusFolderID.notNull() && !mDefaultImage && plus::invthumbtip::galleryFolderOn();
+    mPlusFramed = framed;
+    if (mIsFolder)
+    {
+        mThumbnailCtrl->setShape(framed ? plus::invthumbtip::galleryPictureRect(mPlusTileRect) : mPlusTileRect);
+        // the star goes to the top right corner (over the folder, not over the picture)
+        mPlusFavIcon->setRect(framed ? plus::invthumbtip::galleryStarRect(mPlusTileRect, mPlusFavRect) : mPlusFavRect);
+    }
+    getChild<LLIconCtrl>("item_type")->setVisible(!framed);   // the folder itself says what it is
+}
+
+// A folder's contents arrive (or change) after its tile is made: look again when its version, size or the items held change
+// (every half second at most; the links' targets change without either, so also every PICTURE_RECHECK_SECONDS),
+// and ask for the contents of a folder whose contents are not known yet (plus::invthumbtip::mayFetchFolder limits it).
+// The switch (PlusInvGalleryFolderPicture) is followed here (the tile is drawn) and in the gallery's idle callback (it is not).
+void LLInventoryGalleryItem::plusRefreshFolderPicture()
+{
+    const F64 now = LLTimer::getTotalSeconds();
+    const bool on = plus::invthumbtip::galleryFolderOn();
+    if (on == mPlusOn && now < mPlusNextCheck)
+    {
+        return;
+    }
+    mPlusNextCheck = now + 0.5;
+    LLViewerInventoryCategory* cat = gInventory.getCategory(mPlusFolderID);
+    if (!cat)
+    {
+        return;
+    }
+    if (on != mPlusOn)
+    {
+        // switched: the picture by the other rule (a registered one first; off: the official rule for outfits)
+        mPlusOn = on;
+        LLUUID picture = cat->getThumbnailUUID();
+        if (picture.isNull() && mGallery)
+        {
+            picture = mGallery->getOutfitImageID(mPlusFolderID);
+        }
+        mPlusSeenVersion = cat->getVersion();
+        mPlusSeenCount = cat->getDescendentCount();
+        mPlusSeenHeld = cat->getViewerDescendentCount();
+        mPlusNextForce = plus::invthumbtip::pictureRecheckAt(mPlusFolderID, now);
+        setThumbnail(picture);
+        return;
+    }
+    if (!on)
+    {
+        return;
+    }
+    // (a registered picture needs no contents; a folder is not asked for twice within FETCH_AGAIN_SECONDS, whichever tile
+    // asks, and at most MAX_FETCHES_PER_FOLDER times: a request that fails is made again after FETCH_AGAIN_SECONDS)
+    if (cat->getThumbnailUUID().isNull() && !gInventory.isCategoryComplete(mPlusFolderID)
+        && plus::invthumbtip::mayFetchFolder(mPlusFolderID, now))
+    {
+        LLInventoryModelBackgroundFetch::instance().start(mPlusFolderID, false);
+    }
+    const S32 held = cat->getViewerDescendentCount();
+    if (cat->getVersion() == mPlusSeenVersion && cat->getDescendentCount() == mPlusSeenCount
+        && held == mPlusSeenHeld && now < mPlusNextForce)
+    {
+        return;
+    }
+    mPlusSeenVersion = cat->getVersion();
+    mPlusSeenCount = cat->getDescendentCount();
+    mPlusSeenHeld = held;
+    mPlusNextForce = plus::invthumbtip::pictureRecheckAt(mPlusFolderID, now);
+    const LLUUID picture = plus::invthumbtip::folderPicture(cat).id;
+    if (picture != mPlusPicture)
+    {
+        setThumbnail(picture);
+    }
+}
+// </plus>
+
 void LLInventoryGalleryItem::setThumbnail(LLUUID id)
 {
+    // <plus> invthumbtip: the picture inside a folder is fetched and kept only as large as it is drawn
+    const bool had_picture = !mDefaultImage;
+    mThumbnailCtrl->plusSetDrawSize(mIsFolder && mPlusFolderID.notNull() && plus::invthumbtip::galleryFolderOn()
+        ? plus::invthumbtip::GALLERY_PICTURE_SIZE : 0);
+    // </plus>
     mDefaultImage = id.isNull();
     if (mDefaultImage)
     {
@@ -2941,6 +3167,15 @@ void LLInventoryGalleryItem::setThumbnail(LLUUID id)
     {
         mThumbnailCtrl->setValue(id);
     }
+    // <plus> invthumbtip
+    mPlusPicture = id;
+    plusApplyFolderLayout();
+    if (mPlusSettled && mGallery && mPlusFolderID.notNull() && had_picture == mDefaultImage)
+    {
+        mGallery->plusPictureChanged(mUUID);   // (had a picture and has none, or the other way)
+    }
+    mPlusSettled = true;
+    // </plus>
 }
 
 void LLInventoryGalleryItem::setLoadImmediately(bool val)
@@ -2950,14 +3185,32 @@ void LLInventoryGalleryItem::setLoadImmediately(bool val)
 
 void LLInventoryGalleryItem::draw()
 {
+    // <plus> invthumbtip
+    if (mPlusFolderID.notNull())
+    {
+        plusRefreshFolderPicture();
+    }
+    // </plus>
     if (isFadeItem())
     {
         // Fade out to indicate it's being cut
         LLViewDrawContext context(0.5f);
+        // <plus> invthumbtip
+        if (mPlusFramed)
+        {
+            plus::invthumbtip::drawGalleryFolder(mPlusTileRect, getTransparencyType() == TT_ACTIVE ? 1.f : getCurrentTransparency(), mPlusFavIcon->getVisible() ? &mPlusFavIcon->getRect() : nullptr);
+        }
+        // </plus>
         LLPanel::draw();
     }
     else
     {
+        // <plus> invthumbtip
+        if (mPlusFramed)
+        {
+            plus::invthumbtip::drawGalleryFolder(mPlusTileRect, getTransparencyType() == TT_ACTIVE ? 1.f : getCurrentTransparency(), mPlusFavIcon->getVisible() ? &mPlusFavIcon->getRect() : nullptr);
+        }
+        // </plus>
         LLPanel::draw();
 
         // Draw border
@@ -2968,7 +3221,9 @@ void LLInventoryGalleryItem::draw()
         // </plus>
         static LLUIColor text_fg_tentative_color = LLUIColorTable::instance().getColor("TextFgTentativeColor", LLColor4::white);;
         const LLColor4& border_color = mSelected ? menu_highlighted_color : text_fg_tentative_color;
-        LLRect border = mThumbnailCtrl->getRect();
+        // <plus> invthumbtip: the picture of a folder is smaller than its tile
+        LLRect border = mPlusTileRect;
+        // </plus>
         border.mRight = border.mRight + 1;
         border.mTop = border.mTop + 1;
         gl_rect_2d(border, border_color, false);

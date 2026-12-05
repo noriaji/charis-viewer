@@ -108,6 +108,13 @@ namespace plus::rmlui
                        has_colour == other.has_colour && colour == other.colour && sort_value == other.sort_value;
             }
         };
+        // A tree row's disclosure (setTree()): none (a leaf), closed or open.
+        enum class Fold
+        {
+            None,
+            Closed,
+            Open,
+        };
         struct Row
         {
             std::string key;        // what the window knows the row by (an id); unique
@@ -115,10 +122,14 @@ namespace plus::rmlui
             bool italic = false;
             std::vector<Cell> cells;    // a list with columns: one per column of setColumns() (hidden ones too, in order)
             bool pinned_first = false;  // stays above the other rows whatever the sort column and direction (the XUI's hidden "0" key)
+            bool pinned_last = false;   // stays below the other rows whatever the sort column and direction (a "N more" line)
+            int depth = 0;              // a tree (setTree()): how far the first shown cell is indented
+            Fold fold = Fold::None;     // a tree: the disclosure shown before the first shown cell
             bool operator==(const Row& other) const
             {
                 return key == other.key && text == other.text && italic == other.italic && cells == other.cells &&
-                       pinned_first == other.pinned_first;
+                       pinned_first == other.pinned_first && pinned_last == other.pinned_last && depth == other.depth &&
+                       fold == other.fold;
             }
         };
         enum class SortKind
@@ -149,6 +160,10 @@ namespace plus::rmlui
             Sort,           // a click on a heading changed the order (sortColumn(), sortAscending())
             ContextMenu,    // a right press on a row (contextKey()): the row is selected first when it was not selected
             Copy,           // Ctrl+C with setCopyHandled(true): the window copies (the key is taken)
+            Fold,           // a tree: the disclosure of a row was clicked, or Right on a closed / Left on an open row
+                            // (foldedKey()): the window opens or closes it by giving the rows again
+            Drag,           // setDragEnabled(true): the press on a row moved far enough to drag the selected rows out
+                            // of the window (the window starts the viewer's drag after the update, not in the event)
         };
 
         ~RmlList() { detach(); }
@@ -199,6 +214,23 @@ namespace plus::rmlui
         void setSearchColumn(const std::string& column_id);
         // Ctrl+C in the list: the window copies it (Result::Copy) instead of the list's selectedCsv(). Default: the list.
         void setCopyHandled(bool handled) { mCopyHandled = handled; }
+        // Enter on the list activates the row at the cursor (or the first selected one): Result::Activate, as a double
+        // click does. Default: off (Enter does nothing here, as before).
+        void setActivateOnEnter(bool on) { mEnterActivates = on; }
+        // A tree (default: off; needs columns): the rows are given in the order they are shown, a closed folder's
+        // children left out; each row's depth indents the first shown cell and its fold is the disclosure before it.
+        // A click on the disclosure (the left press: the row is not selected by it) and Right / Left report Result::Fold
+        // with foldedKey(); Left on a row with no disclosure open selects its parent (the nearest row above with one less
+        // depth), Right on an open row selects its first child. The window decides the order (the heading does not sort a
+        // tree: give the columns SortKind::None) and keeps what is open.
+        void setTree(bool on);
+        std::string foldedKey() const { return mFolded; }
+        // Rows that can be dragged out (default: off): the list element gets the class "draggable" (charis.rcss gives its
+        // rows RmlUi's drag), a press on a selected row of a selection of several keeps the selection (the click that
+        // follows without a drag selects that row alone), and a press that moves 6 pixels reports Result::Drag once;
+        // the rows are selectedKeys() (the pressed row alone when it was not selected; a press on a row that stayed
+        // unselected, such as a tree's disclosure, drags nothing).
+        void setDragEnabled(bool on) { mDragEnabled = on; }
         // The selected rows as Ctrl+C gives them (the texts of the shown columns joined by ", ", a line a row; the
         // XUI list's has the hidden columns too).
         std::string selectedCsv() const;
@@ -225,6 +257,9 @@ namespace plus::rmlui
         bool updateInPlace(const std::vector<Row>& rows);
         void writeRow(Rml::Element* element, const Row& now_row, const Row& was_row) const;
         std::string rowInnerRml(const Row& row) const;
+        int firstShownColumn() const;
+        std::string treeCellStyle(const Row& row) const;
+        std::string treeCellPrefix(const Row& row) const;
         std::string searchText(const Row& row) const;
         int findPrefix(const LLWString& prefix, int from) const;
         bool typeAhead(llwchar character);
@@ -255,6 +290,13 @@ namespace plus::rmlui
         int mAnchor = -1;                       // the row a Shift range starts from (kept by its key over an apply)
         int mCursor = -1;                       // the row that was selected last (kept by its key over an apply)
         bool mCopyHandled = false;
+        bool mEnterActivates = false;
+        bool mTree = false;
+        std::string mFolded;                    // the row of the last Result::Fold
+        bool mDragEnabled = false;
+        bool mDragArmed = false;                // a drag of a row began (RmlUi's dragstart): the first far move reports Drag
+        float mDragFromX = 0.f;
+        float mDragFromY = 0.f;
         std::string mActivated;
         std::string mContext;
         std::vector<std::string> mSelectKeys;   // setSelectedKeys, until apply()

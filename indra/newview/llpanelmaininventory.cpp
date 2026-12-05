@@ -1761,6 +1761,7 @@ void LLPanelMainInventory::toggleViewMode()
 
 void LLPanelMainInventory::onViewModeClick()
 {
+    if (plus::invcolumns::toggleCenterThumbs(this)) return; // <plus> invcolumns: in three columns only the center switches (research/415) </plus>
     LLUUID selected_folder;
     LLUUID new_root_folder;
     if(mSingleFolderMode)

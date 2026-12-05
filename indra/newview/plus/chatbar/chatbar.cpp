@@ -73,8 +73,8 @@ namespace plus::chatbar
         // an empty toolbar is lower (its min_girth 24), and the panel keeps the bar's height then.
         constexpr S32 CHAT_BAR_HEIGHT = 26;
 
-        // The toolbar's panel the bar leaves at least while the toolbar has buttons (its toolbar 400 between the 40 on
-        // each side, several buttons a row; panel_toolbar_view.xml). The bar's narrowest is its panel's min_dim.
+        // The toolbar's panel the bar leaves at least while the toolbar has buttons (its toolbar as wide, no side
+        // margin, several buttons a row; panel_toolbar_view.xml). The bar's narrowest is its panel's min_dim.
         constexpr S32 TOOLBAR_PANEL_MIN_WIDTH = 480;
 
         // The channel the bar says on without "/number": always 0, as Firestorm's chat bar, whatever the nearby chat

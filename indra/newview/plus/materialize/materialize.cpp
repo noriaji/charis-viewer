@@ -46,8 +46,11 @@ namespace
     // The edge's strength on screen under an HDR sky (over 1: the bloom takes
     // it), divided by the exposure the tone mapping applies.
     constexpr F32 EDGE_STRENGTH = 3.f;
-    constexpr F32 EDGE_STRENGTH_MIN = 0.5f;
-    constexpr F32 EDGE_STRENGTH_MAX = 8.f;
+    // The bounds of the strength cover the whole range of plus::effectiveExposure() (RenderExposure 0.5 to 4, times the physlight ratio
+    // 1/64 to 64: 1/128 to 256), so that the edge stays EDGE_STRENGTH on the screen whatever the exposure (they were 0.5 and 8, right for
+    // 0.375 to 6 only)
+    constexpr F32 EDGE_STRENGTH_MIN = EDGE_STRENGTH / 256.f;
+    constexpr F32 EDGE_STRENGTH_MAX = EDGE_STRENGTH * 128.f;
     // Under the "no post" tone mapping every channel is clamped to 1, and there
     // is no bloom: the edge stays a colour, not a white fill. A classic sky
     // scales it by softenLightF.glsl's final 1.1 too (its 1.35 is the

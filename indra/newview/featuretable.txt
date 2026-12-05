@@ -89,7 +89,7 @@ RenderMaxTextureResolution         1   2048
 RenderReflectionProbeCount  1   256
 RenderHighPrecisionPostProcess 1 1
 // <plus> Charis' features on the quality levels (research/183; the matters of taste are not here)
-RenderOITMode							1	2
+RenderOITMode							1	3
 RenderGrayTextureWireframe				1	1	// the loading wireframe: the official viewer has none, the comparison (list Official) turns it off (research/352)
 PlusUiFrame								1	1
 PlusGtao								1	1
@@ -101,6 +101,7 @@ PlusShadowPrecision						1	2
 PlusShadowFocus							1	1
 PlusShadowCasterBias					1	1
 PlusShadowNormalOffset					1	1
+PlusPointShadows					1	2
 PlusShadowPenumbra						1	3
 PlusVolumetricClouds					1	1
 PlusShadowStabilize						1	1
@@ -108,9 +109,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	1024
 PlusShadowSkipFarSmallRadius			1	4
 PlusShadowShift							1	1
-PlusRainWetAll							1	1
-PlusSnowAccumulate						1	1
-PlusRainEaves							1	1
 PlusSplash								1	3
 PlusSkinFill							1	3
 PlusJellyDollFlat							1	1
@@ -193,6 +191,7 @@ PlusShadowPrecision						1	-1
 PlusShadowFocus							1	0
 PlusShadowCasterBias					1	0
 PlusShadowNormalOffset					1	0
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	0
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	0
@@ -200,9 +199,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	32
 PlusShadowSkipFarSmallRadius			1	0.5
 PlusShadowShift							1	0
-PlusRainWetAll							1	0
-PlusSnowAccumulate						1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	1
@@ -285,6 +281,7 @@ PlusShadowPrecision						1	-1
 PlusShadowFocus							1	0
 PlusShadowCasterBias					1	0
 PlusShadowNormalOffset					1	0
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	0
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	0
@@ -292,9 +289,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	32
 PlusShadowSkipFarSmallRadius			1	0.5
 PlusShadowShift							1	0
-PlusRainWetAll							1	0
-PlusSnowAccumulate						1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	1
@@ -376,6 +370,7 @@ PlusShadowPrecision						1	-1
 PlusShadowFocus							1	0
 PlusShadowCasterBias					1	0
 PlusShadowNormalOffset					1	0
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	0
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	0
@@ -383,9 +378,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	32
 PlusShadowSkipFarSmallRadius			1	0.5
 PlusShadowShift							1	0
-PlusRainWetAll							1	0
-PlusSnowAccumulate						1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	1
@@ -455,7 +447,7 @@ RenderMaxTextureResolution  1   1024
 RenderReflectionProbeCount  1   64
 RenderHighPrecisionPostProcess 1 0
 // <plus> Charis' features on the quality levels (research/183; the matters of taste are not here)
-RenderOITMode							1	2
+RenderOITMode							1	3
 RenderGrayTextureWireframe				1	1
 PlusUiFrame								1	1
 PlusGtao								1	0
@@ -467,6 +459,7 @@ PlusShadowPrecision						1	-1
 PlusShadowFocus							1	0
 PlusShadowCasterBias					1	0
 PlusShadowNormalOffset					1	0
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	0
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	0
@@ -474,9 +467,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	48
 PlusShadowSkipFarSmallRadius			1	0.25
 PlusShadowShift							1	0
-PlusRainWetAll							1	0
-PlusSnowAccumulate						1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	0
@@ -546,7 +536,7 @@ RenderMaxTextureResolution  1   2048
 RenderReflectionProbeCount  1   128
 RenderHighPrecisionPostProcess 1 0
 // <plus> Charis' features on the quality levels (research/183; the matters of taste are not here)
-RenderOITMode							1	2
+RenderOITMode							1	3
 RenderGrayTextureWireframe				1	1
 PlusUiFrame								1	1
 PlusGtao								1	1
@@ -558,6 +548,7 @@ PlusShadowPrecision						1	0
 PlusShadowFocus							1	1
 PlusShadowCasterBias					1	1
 PlusShadowNormalOffset					1	1
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	3
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	1
@@ -565,9 +556,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	48
 PlusShadowSkipFarSmallRadius			1	0.25
 PlusShadowShift							1	0
-PlusRainWetAll							1	1
-PlusSnowAccumulate						1	1
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	0
@@ -637,7 +625,7 @@ RenderMaxTextureResolution  1   2048
 RenderReflectionProbeCount  1   256
 RenderHighPrecisionPostProcess 1 1
 // <plus> Charis' features on the quality levels (research/183; the matters of taste are not here)
-RenderOITMode							1	2
+RenderOITMode							1	3
 RenderGrayTextureWireframe				1	1
 PlusUiFrame								1	1
 PlusGtao								1	1
@@ -649,6 +637,7 @@ PlusShadowPrecision						1	0
 PlusShadowFocus							1	1
 PlusShadowCasterBias					1	1
 PlusShadowNormalOffset					1	1
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	3
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	1
@@ -656,9 +645,6 @@ PlusShadowSkipFarSmall					1	1
 PlusShadowSkipFarSmallDistance			1	48
 PlusShadowSkipFarSmallRadius			1	0.25
 PlusShadowShift							1	0
-PlusRainWetAll							1	1
-PlusSnowAccumulate						1	1
-PlusRainEaves							1	1
 PlusSplash								1	2
 PlusSkinFill							1	1
 PlusJellyDollFlat							1	0
@@ -728,7 +714,7 @@ RenderMaxTextureResolution  1   2048
 RenderReflectionProbeCount  1   256
 RenderHighPrecisionPostProcess 1 1
 // <plus> Charis' features on the quality levels (research/183; the matters of taste are not here)
-RenderOITMode							1	2
+RenderOITMode							1	3
 RenderGrayTextureWireframe				1	1
 PlusUiFrame								1	1
 PlusGtao								1	1
@@ -740,6 +726,7 @@ PlusShadowPrecision						1	1
 PlusShadowFocus							1	1
 PlusShadowCasterBias					1	1
 PlusShadowNormalOffset					1	1
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	3
 PlusVolumetricClouds					1	0	// off at every level (2026-10-31): switch on by hand
 PlusShadowStabilize						1	1
@@ -747,9 +734,6 @@ PlusShadowSkipFarSmall					1	0
 PlusShadowSkipFarSmallDistance			1	48
 PlusShadowSkipFarSmallRadius			1	0.25
 PlusShadowShift							1	0
-PlusRainWetAll							1	1
-PlusSnowAccumulate						1	1
-PlusRainEaves							1	1
 PlusSplash								1	2
 PlusSkinFill							1	1
 PlusJellyDollFlat							1	0
@@ -801,6 +785,7 @@ PlusShadowPrecision						1	-1
 PlusShadowFocus							1	0
 PlusShadowCasterBias					1	0
 PlusShadowNormalOffset					1	0
+PlusPointShadows					1	0
 PlusShadowPenumbra						1	0
 PlusVolumetricClouds					1	0
 PlusShadowStabilize						1	0
@@ -808,9 +793,6 @@ PlusShadowSkipFarSmall					1	0
 PlusShadowSkipFarSmallDistance			1	48
 PlusShadowSkipFarSmallRadius			1	0.25
 PlusShadowShift							1	0
-PlusRainWetAll							1	0
-PlusSnowAccumulate						1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	0
@@ -852,8 +834,6 @@ PlusContactShadows						1	0
 PlusGlare								1	0
 PlusShadowDistance						1	-1
 PlusShadowPrecision						1	-1
-PlusRainWetAll							1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	0
@@ -906,8 +886,6 @@ PlusContactShadows						1	0
 PlusGlare								1	0
 PlusShadowDistance						1	-1
 PlusShadowPrecision						1	-1
-PlusRainWetAll							1	0
-PlusRainEaves							1	0
 PlusSplash								1	0
 PlusSkinFill							1	0
 PlusJellyDollFlat							1	0

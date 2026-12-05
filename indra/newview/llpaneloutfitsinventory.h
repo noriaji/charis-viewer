@@ -72,6 +72,10 @@ public:
         LLPanel* sort_menu_panel,
         LLPanel* trash_menu_panel);
 
+    // <plus> outfit-hierarchy: the button next to the sort button toggles OutfitListShowFolders (My Outfits tab only)
+    void setFoldersButton(LLButton* folders_btn, LLPanel* folders_btn_panel);
+    // </plus>
+
 protected:
     void updateVerbs();
 
@@ -124,6 +128,14 @@ private:
     boost::signals2::connection mGearMenuConnection;
     boost::signals2::connection mSortMenuConnection;
     boost::signals2::connection mTrashMenuConnection;
+
+    // <plus> outfit-hierarchy
+    void updateFoldersButton();
+    LLButton* mFoldersBtn = nullptr;
+    LLPanel* mFoldersBtnPanel = nullptr;
+    boost::signals2::connection mFoldersBtnConnection;
+    boost::signals2::connection mFoldersSettingConnection;
+    // </plus>
 };
 
 #endif //LL_LLPANELOUTFITSINVENTORY_H

@@ -89,6 +89,10 @@ private:
     S32             mMouseDownY;
     LLUI::RangeS32  mWidthRange;
     S32             mDesiredHeight;
+    // <plus> toolbar-menu: the width the toolbar's layout style (fixed size / fill bar) gives this button, 0 = none
+    S32             mFixedWidth{ 0 };
+    S32 clampWidth(S32 width) const { return mFixedWidth ? mFixedWidth : mWidthRange.clamp(width); }
+    // </plus>
     bool                            mIsDragged;
     tool_startdrag_callback_t       mStartDragItemCallback;
     tool_handledrag_callback_t      mHandleDragItemCallback;
@@ -116,6 +120,22 @@ namespace LLToolBarEnums
 
         BTNTYPE_COUNT
     };
+
+    // <plus> toolbar-menu: where the buttons sit in the bar and how wide they are (Firestorm's toolbar context menu)
+    enum Alignment
+    {
+        ALIGN_START,    // left (horizontal bar), top (vertical bar)
+        ALIGN_END,      // right (horizontal bar), bottom (vertical bar)
+        ALIGN_CENTER
+    };
+
+    enum LayoutStyle
+    {
+        LAYOUT_STYLE_NONE,      // each button as wide as its label needs
+        LAYOUT_STYLE_EQUALIZE,  // all as wide as the widest
+        LAYOUT_STYLE_FILL       // together as wide as the bar
+    };
+    // </plus>
 
     enum SideType
     {
@@ -155,6 +175,20 @@ namespace LLInitParam
     {
         static void declareValues();
     };
+
+    // <plus> toolbar-menu
+    template<>
+    struct TypeValues<LLToolBarEnums::Alignment> : public TypeValuesHelper<LLToolBarEnums::Alignment>
+    {
+        static void declareValues();
+    };
+
+    template<>
+    struct TypeValues<LLToolBarEnums::LayoutStyle> : public TypeValuesHelper<LLToolBarEnums::LayoutStyle>
+    {
+        static void declareValues();
+    };
+    // </plus>
 }
 
 
@@ -209,6 +243,11 @@ public:
 
         Optional<LLPanel::Params>               button_panel;
 
+        // <plus> toolbar-menu
+        Optional<LLToolBarEnums::LayoutStyle>   layout_style;
+        Optional<LLToolBarEnums::Alignment>     alignment;
+        // </plus>
+
         Params();
     };
 
@@ -261,6 +300,13 @@ public:
     command_id_list_t& getCommandsList() { return mButtonCommands; }
     void clearCommandsList();
 
+    // <plus> toolbar-menu: saved in toolbars.xml with the button type
+    LLToolBarEnums::Alignment getAlignment() const { return mAlignment; }
+    void setAlignment(LLToolBarEnums::Alignment alignment);
+    LLToolBarEnums::LayoutStyle getLayoutStyle() const { return mLayoutStyle; }
+    void setLayoutStyle(LLToolBarEnums::LayoutStyle layout_style);
+    // </plus>
+
 private:
     friend class LLUICtrlFactory;
     LLToolBar(const Params&);
@@ -274,6 +320,13 @@ private:
     bool isSettingChecked(const LLSD& userdata);
     void onSettingEnable(const LLSD& userdata);
     void onRemoveSelectedCommand();
+    // <plus> toolbar-menu: context menu callbacks
+    bool isAlignment(const LLSD& userdata);
+    void onAlignmentChanged(const LLSD& userdata);
+    bool isLayoutStyle(const LLSD& userdata);
+    void onLayoutStyleChanged(const LLSD& userdata);
+    S32  computeFixedButtonWidth(S32 max_length);
+    // </plus>
 
 private:
     // static layout state
@@ -326,6 +379,13 @@ private:
     std::string                     mButtonTooltipSuffix;
 
     LLIconCtrl*                     mCaretIcon;
+
+    // <plus> toolbar-menu
+    LLToolBarEnums::Alignment       mAlignment;
+    LLToolBarEnums::LayoutStyle     mLayoutStyle;
+    LLPanel*                        mStartCenteringPanel{ nullptr };    // the empty space before / after the buttons;
+    LLPanel*                        mEndCenteringPanel{ nullptr };      // hiding one of them moves the buttons to that side
+    // </plus>
 };
 
 

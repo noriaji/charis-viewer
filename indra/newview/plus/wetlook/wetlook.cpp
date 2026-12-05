@@ -52,7 +52,7 @@
 // again without it.
 // Under a roof the ground stays dry: plus/rain's depth map seen from straight
 // above (research/120 section 8), read by the shader's skyExposure(). While
-// it rains (PlusRain) the puddles' ripples are stronger and come faster.
+// it rains (PlusRain) the puddles ripple (only then), more rings the harder it rains.
 //
 // Rain wets what it falls on (PlusRainWetAll, on by default; research/120
 // section 12): while it rains the passes run whatever PlusWetLook says, and
@@ -72,17 +72,23 @@
 #include "plus/freeze/freeze.h"
 #include "rain/rain.h"
 #include "skinsss/skinsss.h"
+#include "snow/snow.h"
 
 #include "llagent.h"
 #include "llappviewer.h"
 #include "llcallbacklist.h"
 #include "llenvironment.h"
 #include "llframetimer.h"
+#include "llglslshader.h"
 #include "llrender.h"
 #include "llrendertarget.h"
 #include "llrhi.h"
+#include "llrhigl.h"
 #include "llrhiwetlook.h"
+#include "llshadermgr.h"
 #include "llviewercontrol.h"
+#include "llviewershadermgr.h"
+#include "llviewerwindow.h"
 #include "pipeline.h"
 
 #include <cmath>
@@ -95,10 +101,14 @@ namespace
 {
     constexpr char SETTING_LEVEL[] = "PlusWetLook";
     constexpr char SETTING_PUDDLES[] = "PlusWetPuddles";
+    constexpr char SETTING_PUDDLE_REFLECT[] = "PlusWetPuddleReflect";
+    constexpr char SETTING_PUDDLE_WOBBLE[] = "PlusWetPuddleWobble";
     constexpr char SETTING_AVATARS[] = "PlusWetAvatars";
     constexpr char SETTING_RAIN_WET_ALL[] = "PlusRainWetAll";
     constexpr char SETTING_SNOW_GROUND[] = "PlusSnowGround";
     constexpr char SETTING_SNOW_ACCUMULATE[] = "PlusSnowAccumulate";
+    constexpr char SETTING_SNOW_GLINT[] = "PlusSnowGlint";
+    constexpr char SETTING_SNOW_GLINT_DENSITY[] = "PlusSnowGlintDensity";
 
     enum Level : S32
     {
@@ -110,20 +120,18 @@ namespace
     };
 
     // Per level: the water film on surfaces facing up (0..1), the share of
-    // PlusWetPuddles the puddles take, and the rain ripples' tilt of the
-    // puddles' normal.
+    // PlusWetPuddles the puddles take.
     struct Strength
     {
         F32 wetness;
         F32 puddles;
-        F32 ripples;
     };
     constexpr Strength STRENGTHS[LEVEL_COUNT] =
     {
-        { 0.f,   0.f,  0.f   },     // off
-        { 0.45f, 0.5f, 0.15f },     // weak: damp
-        { 0.75f, 0.8f, 0.25f },     // medium: wet
-        { 1.f,   1.f,  0.35f },     // strong: after a downpour
+        { 0.f,   0.f  },     // off
+        { 0.45f, 0.5f },     // weak: damp
+        { 0.75f, 0.8f },     // medium: wet
+        { 1.f,   1.f  },     // strong: after a downpour
     };
 
     enum Avatars : S32
@@ -204,10 +212,29 @@ namespace
         return levelIndex(level);
     }
 
+    // A 0..1 setting (not finite: the default).
+    F32 unitSetting(F32 value, F32 fallback)
+    {
+        return llfinite(value) ? llclamp(value, 0.f, 1.f) : fallback;
+    }
+
     F32 currentPuddles()
     {
         static LLCachedControl<F32> puddles(gSavedSettings, SETTING_PUDDLES, 0.4f);
-        return llfinite((F32)puddles) ? llclamp((F32)puddles, 0.f, 1.f) : 0.4f;
+        return unitSetting(puddles, 0.4f);
+    }
+
+    // PlusWetPuddleReflect: how clearly the puddles mirror; PlusWetPuddleWobble: their surface's wobble.
+    F32 currentPuddleReflect()
+    {
+        static LLCachedControl<F32> reflect(gSavedSettings, SETTING_PUDDLE_REFLECT, 0.3f);
+        return unitSetting(reflect, 0.3f);
+    }
+
+    F32 currentPuddleWobble()
+    {
+        static LLCachedControl<F32> wobble(gSavedSettings, SETTING_PUDDLE_WOBBLE, 0.0f);
+        return unitSetting(wobble, 0.0f);
     }
 
     S32 currentAvatars()
@@ -227,6 +254,28 @@ namespace
         static LLCachedControl<F32> ground(gSavedSettings, SETTING_SNOW_GROUND, 0.f);
         return llfinite((F32)ground) ? llclamp((F32)ground, 0.f, 1.f) : 0.f;
     }
+
+    // PlusSnowGlint: the strength of the snow's glints (0 none, 1 the default, up to 2). Not finite: the default.
+    F32 snowGlint()
+    {
+        static LLCachedControl<F32> glint(gSavedSettings, SETTING_SNOW_GLINT, 1.f);
+        return llfinite((F32)glint) ? llclamp((F32)glint, 0.f, 2.f) : 1.f;
+    }
+
+    // PlusSnowGlintDensity: how many glints (0.5 half as many, up to 2 twice as many): a grain's cell on the
+    // screen is GLINT_CELL_PIXELS / sqrt(density) pixels (3.5 to 7).
+    constexpr F32 GLINT_CELL_PIXELS = 5.f;
+    F32 snowGlintCellPixels()
+    {
+        static LLCachedControl<F32> density(gSavedSettings, SETTING_SNOW_GLINT_DENSITY, 1.f);
+        const F32 value = llfinite((F32)density) ? llclamp((F32)density, 0.5f, 2.f) : 1.f;
+        return GLINT_CELL_PIXELS / sqrtf(value);
+    }
+
+    // Whether this frame's wet look pass wrote the snow's glints (the copy target's alpha) before the lighting: set
+    // by render(), which clears it at its entry (render() returns early for reflection probes and mirrors,
+    // for a copy target that could not be made, and for a pass that was not drawn); bindGlint() reads it.
+    bool sGlintWritten = false;
 
     // PlusSnowAccumulate: off, no snow lies (neither the ground snow nor what falls).
     bool snowSettles()
@@ -370,6 +419,60 @@ namespace
         return (F32)(r < 0.0 ? r + period : r);
     }
 
+    // x modulo the world's period, in [0, period), in double (the glints' origin).
+    F64 wrappedD(F64 x)
+    {
+        const F64 period = LLRHI::WET_LOOK_WORLD_PERIOD;
+        const F64 r = fmod(x, period);
+        return r < 0.0 ? r + period : r;
+    }
+
+    // Where the puddles' surface wobble has drifted to (LLRHI::WetLookCompute::wave_offset): its two octaves move
+    // downwind at their own speeds (m/s; a fixed way without wind), summed here from the world's clock so that
+    // a change of wind or of the way moves them on smoothly, and they stop with the world (a frozen world: no
+    // step; a step is at most WAVE_MAX_STEP s, after a pause or a jump of the clock). Kept within the world
+    // period, which the shader's noise repeats at. Called every frame the pass is made; a second call in
+    // the same frame adds nothing.
+    constexpr F32 WAVE_SPEED_LARGE = 0.09f;
+    constexpr F32 WAVE_SPEED_SMALL = 0.12f;
+    constexpr F64 WAVE_MAX_STEP = 0.25;
+    constexpr F32 WAVE_CALM_WIND = 0.1f;        // m/s: below it the drift keeps a fixed way
+    constexpr F32 WAVE_CALM_WAY[2] = { 0.6f, 0.8f };
+
+    // The offsets are kept in F64: a frame's step (about 0.0003 m at 400 fps) is far below F32's spacing near 4000 m.
+    // pinned (the measuring cue's fixed clock): the offsets are what the calm drift gives at that clock, the
+    // same in every start.
+    void advanceWaveOffset(F64 now, bool pinned, const F32 wind[2], F32 (&offset)[4])
+    {
+        static F64 sLastNow = -1.0;
+        static F64 sOffset[4] = {};
+        const F64 step = (sLastNow >= 0.0 && now > sLastNow) ? llmin(now - sLastNow, WAVE_MAX_STEP) : 0.0;
+        sLastNow = now;
+        F32 way[2] = { WAVE_CALM_WAY[0], WAVE_CALM_WAY[1] };
+        const F32 speed = sqrtf(wind[0] * wind[0] + wind[1] * wind[1]);
+        if (llfinite(speed) && speed > WAVE_CALM_WIND)
+        {
+            way[0] = wind[0] / speed;
+            way[1] = wind[1] / speed;
+        }
+        if (pinned)
+        {
+            way[0] = WAVE_CALM_WAY[0];
+            way[1] = WAVE_CALM_WAY[1];
+        }
+        const F64 rate[4] = { (F64)WAVE_SPEED_LARGE * way[0], (F64)WAVE_SPEED_LARGE * way[1], (F64)WAVE_SPEED_SMALL * way[0], (F64)WAVE_SPEED_SMALL * way[1] };
+        for (U32 i = 0; i < 4; ++i)
+        {
+            const F64 next = pinned ? rate[i] * now : sOffset[i] + rate[i] * step;
+            sOffset[i] = fmod(next, (F64)LLRHI::WET_LOOK_WORLD_PERIOD);
+            if (sOffset[i] < 0.0)
+            {
+                sOffset[i] += LLRHI::WET_LOOK_WORLD_PERIOD;
+            }
+            offset[i] = (F32)sOffset[i];
+        }
+    }
+
     // ------------------------------------------------------------------
     // The copy target: the G-buffer's first three attachments (base colour
     // and specular RGBA8, the normal RGBA16: at least the G-buffer's own
@@ -471,8 +574,14 @@ namespace plus::wetlook
         return wetLookActive();
     }
 
+    F32 snowCover()
+    {
+        return sSnowCover;
+    }
+
     void render()
     {
+        sGlintWritten = false;
         advanceRainWetness();
         const bool active = wetLookActive();
         const bool mark_wanted = avatarMarkWanted();
@@ -513,10 +622,20 @@ namespace plus::wetlook
         // Eye space -> agent coordinates, plus where the agent frame is in the
         // world (wrapped): the puddles stay put when the frame moves to another region.
         glm::mat4 eye_to_world = glm::inverse(modelview);
+        const F64 camera_xy[2] = { eye_to_world[3][0], eye_to_world[3][1] };    // the eye in the agent frame, before the frame's own place is added
         const LLVector3d origin = gAgent.getPosGlobalFromAgent(LLVector3::zero);
-        eye_to_world[3][0] += wrapped(origin.mdV[VX], LLRHI::WET_LOOK_WORLD_PERIOD);
-        eye_to_world[3][1] += wrapped(origin.mdV[VY], LLRHI::WET_LOOK_WORLD_PERIOD);
+        const F32 world_offset[2] = { wrapped(origin.mdV[VX], LLRHI::WET_LOOK_WORLD_PERIOD), wrapped(origin.mdV[VY], LLRHI::WET_LOOK_WORLD_PERIOD) };
+        eye_to_world[3][0] += world_offset[0];
+        eye_to_world[3][1] += world_offset[1];
         memcpy(pass.eye_to_world, glm::value_ptr(eye_to_world), sizeof(pass.eye_to_world));
+        // The snow's mesh (plus/snow, research/403 section 4.5): its pixels (LLRHI::STENCIL_SNOW) are left as the
+        // mesh drew them, and what lies under its top is taken for snow (the camera in the snow).
+        const bool snow_mesh = plus::snow::drawnTop(pass.snow_top);
+        if (snow_mesh)
+        {
+            pass.snow_offset[0] = world_offset[0];
+            pass.snow_offset[1] = world_offset[1];
+        }
         const glm::vec3 up = glm::normalize(glm::vec3(modelview * glm::vec4(0.f, 0.f, 1.f, 0.f)));
         pass.up[0] = up.x;
         pass.up[1] = up.y;
@@ -527,18 +646,50 @@ namespace plus::wetlook
         pass.water_height = LLEnvironment::instance().getWaterHeight();
         pass.darkening = 1.f;
         pass.puddles = llmax(strength.puddles, rain.puddles) * currentPuddles();
-        pass.ripples = strength.ripples;
+        pass.ripples = 0.f;     // the puddles ripple only while it rains (below)
         pass.snow = sSnowCover;
+        // The snow's glints: worked out only with snow lying and the setting on (the light's direction: the sun's or,
+        // as the lighting chooses, the moon's, in eye space).
+        const bool glints = pass.snow > 0.f && snowGlint() > 0.f;
+        if (glints)
+        {
+            const LLVector4& light = LLEnvironment::instance().getIsSunUp() ? gPipeline.mTransformedSunDir : gPipeline.mTransformedMoonDir;
+            pass.glint_light[0] = light.mV[VX];
+            pass.glint_light[1] = light.mV[VY];
+            pass.glint_light[2] = light.mV[VZ];
+            pass.glint_cell_pixels = snowGlintCellPixels();
+            // The glints' origin near the eye, in double: the world's xy (the frame's place, wrapped, plus the eye)
+            // cut into whole coarsest cells and the rest.
+            const F64 world_xy[2] = { wrappedD(origin.mdV[VX]) + camera_xy[0], wrappedD(origin.mdV[VY]) + camera_xy[1] };
+            for (U32 i = 0; i < 2; ++i)
+            {
+                const F64 cells = floor(world_xy[i] / LLRHI::WET_LOOK_GLINT_ORIGIN_CELL);
+                pass.glint_origin[i] = (F32)cells;
+                pass.glint_local[i] = (F32)(world_xy[i] - cells * LLRHI::WET_LOOK_GLINT_ORIGIN_CELL);
+            }
+            // A snapshot drawn at more pixels than the window has: the glints are the window's (a little bigger).
+            const S32 window_height = gViewerWindow ? gViewerWindow->getWindowHeightRaw() : 0;
+            pass.glint_scale = gSnapshot && window_height > 0 ? llmax(1.f, (F32)gbuffer.getHeight() / (F32)window_height) : 1.f;
+        }
+        {
+            // A snapshot drawn at more pixels than the window has: the rain's rings fade as the window's would.
+            const S32 ripple_window_height = gViewerWindow ? gViewerWindow->getWindowHeightRaw() : 0;
+            pass.ripple_scale = gSnapshot && ripple_window_height > 0 ? llmax(1.f, (F32)gbuffer.getHeight() / (F32)ripple_window_height) : 1.f;
+        }
         pass.time = wrapped(plus::freeze::worldSeconds(), LLRHI::WET_LOOK_TIME_PERIOD);    // the ripples stop with the world
         // plus/rain: nothing under a roof (the overhead map); while it rains the puddles ripple more.
         pass.overhead = plus::rain::overheadForEye(modelview);
         F32 rain_ripples = 0.f;
         F32 rain_ripple_rate = 0.f;
-        if (plus::rain::wetLookRipples(rain_ripples, rain_ripple_rate))
+        F32 rain_wind[2] = {};
+        if (plus::rain::wetLookRipples(rain_ripples, rain_ripple_rate, rain_wind))
         {
             pass.ripples = llmax(pass.ripples, rain_ripples);
             pass.ripple_rate = rain_ripple_rate;
         }
+        advanceWaveOffset(plus::freeze::worldSeconds(), plus::freeze::worldPinned(), rain_wind, pass.wave_offset);
+        pass.puddle_reflect = currentPuddleReflect();
+        pass.puddle_wobble = currentPuddleWobble();
 
         // Avatars told apart by the mark only when this frame's G-buffer pass
         // wrote it (otherwise, for the frame or two until it does, as wet as the rest).
@@ -558,10 +709,28 @@ namespace plus::wetlook
         gGL.flush();
         LLRenderTarget& copy = scratch().target;
         copy.bindTarget();
+        if (glints && marked)
+        {
+            // The avatars' pixels are not drawn by the first pass (and, without rain on them, by no pass): their glint is 0.
+            // The clear colour is a global state (somebody else's may be set): ours is 0 in alpha, and every clear
+            // of the others sets its own before it clears (plus/skinfill does the same), so it is not put back.
+            // All three attachments are cleared (there is no clear of one); the copy target's colour is read only where
+            // the passes drew, and they draw over it.
+            LLRHI::clearColor(0.f, 0.f, 0.f, 0.f);
+            copy.clear(GL_COLOR_BUFFER_BIT);    // colour only: the depth is the main view's
+        }
         bool drawn = false;
-        LLRHI::WetLookPixels written = LLRHI::WET_LOOK_EVERYWHERE;
+        // Everywhere, or not on avatars; either of them but the snow's mesh while it was drawn (the write-back: the
+        // mesh's pixels stay as the mesh drew them). The compute passes go through the mesh's pixels while the glints
+        // are worked out (their alpha is the mesh's glint, which the lighting reads; the rest of what they draw
+        // there is never written back).
+        const LLRHI::WetLookPixels everywhere = snow_mesh ? LLRHI::WET_LOOK_NOT_SNOW : LLRHI::WET_LOOK_EVERYWHERE;
+        const LLRHI::WetLookPixels not_avatars = snow_mesh ? LLRHI::WET_LOOK_NOT_AVATARS_NOR_SNOW : LLRHI::WET_LOOK_NOT_AVATARS;
+        const bool glints_on_mesh = snow_mesh && glints;
+        LLRHI::WetLookPixels written = everywhere;
         if (!marked)
         {
+            pass.pixels = glints_on_mesh ? LLRHI::WET_LOOK_EVERYWHERE : everywhere;
             drawn = LLRHI::sWetLookCompute(pass);
             if (drawn && bare_skin)
             {
@@ -570,14 +739,15 @@ namespace plus::wetlook
                 LLRHI::WetLookCompute on_skin = pass;
                 on_skin.pixels = LLRHI::WET_LOOK_AVATAR_SKIN;
                 on_skin.snow = 0.f;
+                on_skin.snow_top = LLRHI::SnowTop();    // nor under the snow's top
                 LLRHI::sWetLookCompute(on_skin);
             }
         }
         else
         {
-            pass.pixels = LLRHI::WET_LOOK_NOT_AVATARS;
+            pass.pixels = glints_on_mesh ? LLRHI::WET_LOOK_NOT_AVATARS : not_avatars;
             drawn = LLRHI::sWetLookCompute(pass);
-            written = LLRHI::WET_LOOK_NOT_AVATARS;
+            written = not_avatars;
             if (drawn && avatar_film > 0.f)
             {
                 LLRHI::WetLookCompute on_avatars = pass;
@@ -587,14 +757,16 @@ namespace plus::wetlook
                 on_avatars.darkening = AVATAR_WEAK_DARKENING;
                 on_avatars.puddles = 0.f;
                 on_avatars.snow = 0.f;
+                on_avatars.snow_top = LLRHI::SnowTop();
                 on_avatars.ripples = 0.f;
                 if (LLRHI::sWetLookCompute(on_avatars))
                 {
-                    written = LLRHI::WET_LOOK_EVERYWHERE;
+                    written = everywhere;
                 }
             }
         }
         copy.flush();
+        sGlintWritten = drawn && glints;
         if (drawn)
         {
             // Only where the copy target was drawn: elsewhere it holds an older frame.
@@ -608,5 +780,35 @@ namespace plus::wetlook
             gbuffer.flush();
         }
         LLRHI::gpuMark("lighting");     // the GPU ms line: the rest of the lighting goes back to its segment
+    }
+
+    void bindGlint(LLGLSLShader& shader)
+    {
+        static LLStaticHashedString s_map("plusSnowGlintMap");
+        static LLStaticHashedString s_params("plusSnowGlint");
+        if (shader.getUniformLocation(s_params) < 0)
+        {
+            return;     // not the lighting program
+        }
+        // plusSnowGlintMap is not a reserved uniform: linking gave it no unit. It takes the one after plus/ssgi's
+        // (the first after the program's own; plus/avatarrefl and its water mirror keep the last four).
+        const S32 unit = shader.mActiveTextureChannels + 1;
+        const LLRenderTarget& copy = scratch().target;
+        const LLRenderTarget& gbuffer = gPipeline.mRT->deferredScreen;
+        const F32 strength = snowGlint();
+        const bool live = sGlintWritten && strength > 0.f && &shader == &gDeferredSoftenProgram && !gCubeSnapshot &&
+                          gPipeline.mRT == &gPipeline.mMainRT && copy.isComplete() && copy.getWidth() == gbuffer.getWidth() &&
+                          copy.getHeight() == gbuffer.getHeight() && unit >= 1 && unit < (S32)LL_NUM_TEXTURE_LAYERS - 4;
+        if (!live)
+        {
+            // Nothing added; the sampler points at a texture the program has bound (never read).
+            shader.uniform4f(s_params, 0.f, 0.f, 0.f, 0.f);
+            shader.uniform1i(s_map, llmax(shader.getTextureChannel(LLShaderMgr::DEFERRED_DIFFUSE), 0));
+            return;
+        }
+        shader.uniform1i(s_map, unit);
+        gGL.getTexUnit(unit)->bindManual(LLTexUnit::TT_TEXTURE, copy.getTexture(0));
+        gGL.getTexUnit(0)->activate();
+        shader.uniform4f(s_params, strength, plus::isNoPost() ? 1.f : 0.f, (F32)copy.getWidth(), (F32)copy.getHeight());
     }
 }

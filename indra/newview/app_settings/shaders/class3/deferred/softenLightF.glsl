@@ -83,6 +83,7 @@ uniform vec4 waterPlane;
 uniform int cube_snapshot;
 
 uniform float sky_hdr_scale;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s29): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too) </plus>
 
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 void calcDiffuseSpecular(vec3 baseColor, float metallic, inout vec3 diffuseColor, inout vec3 specularColor);
@@ -159,6 +160,16 @@ vec3 plusSsgiIrradiance(vec2 tc, float d)
 #endif
 // </plus>
 
+// <plus> plus/wetlook snow glints (research/420): a point of light where the snow's grains throw the sun (or the
+// moon) at the eye. The wet look's pass worked out how much each pixel glints now (plusSnowGlintMap's alpha, square-
+// rooted; 0 where it is not snow); this adds the light: the main light's colour (sunlit, with the shadow, the
+// physical light's factor and the atmosphere in it) times a gain. plusSnowGlint: x the strength (0: nothing added,
+// the map is not read), y 1 when there is no post (the picture is cut at 1), zw the map's size in pixels.
+uniform sampler2D plusSnowGlintMap;
+uniform vec4 plusSnowGlint;
+const float PLUS_SNOW_GLINT_GAIN = 12.0;    // a glint's core is about twenty times the sunlit snow around it
+// </plus>
+
 void adjustIrradiance(inout vec3 irradiance, float ambocc)
 {
     // use sky settings ambient or irradiance map sample, whichever is brighter
@@ -193,6 +204,7 @@ void main()
 #else
     float scol = 1.0;
 #endif
+    float plus_glint_scol = scol; // <plus> plus/wetlook snow glints (research/420): the shadow as it is before the legacy specular changes scol </plus>
 #if defined(HAS_SSAO)
     float ambocc     = scol_ambocc.g;
 #else
@@ -213,6 +225,7 @@ void main()
         sunlit *= 1.35;
 
     vec3 sunlit_linear = sunlit;
+    vec3 plus_glint_sunlit = sunlit; // <plus> plus/wetlook snow glints (research/420): the main light, linear, whichever branch lights the pixel (the legacy classic one changes sunlit_linear) </plus>
     vec3 amblit_linear = amblit;
 
     vec3  radiance  = vec3(0);
@@ -260,6 +273,7 @@ void main()
 #endif
         color = srgb_to_linear(color);
         color *= sky_hdr_scale;
+        color *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s29): the sky (the sun, the moon, the stars, the clouds) is lit by the main light: its factor, on the linear light </plus>
     }
     else
     {
@@ -330,7 +344,7 @@ void main()
 
         }
 
-        color.rgb = mix(color.rgb, baseColor.rgb, baseColor.a);
+        color.rgb = mix(color.rgb, baseColor.rgb * (1.0 + plus_light_factors.y), baseColor.a); // <plus> physlight (research/416 s30): the fullbright part is a colour no light falls on: times the main light's factor </plus>
 
         if (envIntensity > 0.0)
         {  // add environment map
@@ -343,9 +357,30 @@ void main()
         // added as pbrBaseLight adds the PBR emissive, so the classic sky's
         // final 1.1 scales it as it does that (its 1.35 is the sun's only).
         // Adding 0 leaves every other face as it was.
-        color.rgb += colorEmissive;
+        color.rgb += colorEmissive * (1.0 + plus_light_factors.y); // physlight (research/416 s30): an emission is times the main light's factor
         // </plus>
    }
+
+    // <plus> plus/wetlook snow glints (research/420): added after every material branch, before the final scale
+    if (plusSnowGlint.x > 0.0)
+    {
+        ivec2 glint_size = ivec2(plusSnowGlint.zw);
+        float glint = texelFetch(plusSnowGlintMap, clamp(ivec2(tc * plusSnowGlint.zw), ivec2(0), glint_size - 1), 0).a;
+        if (glint > 0.0)
+        {
+            vec3 glint_light = (glint * glint) * (PLUS_SNOW_GLINT_GAIN * plusSnowGlint.x) * plus_glint_sunlit * plus_glint_scol;
+            if (any(isnan(glint_light)) || any(isinf(glint_light)))
+            {
+                glint_light = vec3(0.0);
+            }
+            color.rgb += max(glint_light, vec3(0.0));
+            if (plusSnowGlint.y > 0.5)
+            {
+                color.rgb = min(color.rgb, vec3(1.0)); // no post: the picture ends at 1, the point stops at white
+            }
+        }
+    }
+    // </plus>
 
     //color.r = classic_mode > 0 ? 1.0 : 0.0;
     float final_scale = 1;

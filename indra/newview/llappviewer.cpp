@@ -283,7 +283,9 @@ using namespace LL;
 
 // <plus>
 #include "plus/uiframe/uiframe.h"
+#include "plus/loginfast/loginfast.h" // startup trace (research/399)
 #include "plus/fpslimit/fpslimit.h"
+#include "plus/rainaudio/rainaudio.h" // rain sound (research/400)
 #include "plus/background/background.h"
 #include "plus/hitchlog/hitchlog.h"
 #include "plus/independence/independence.h"
@@ -300,6 +302,7 @@ using namespace LL;
 #include "plus/fastexit/exitwatch.h" // exit-hang (research/292)
 #include "plus/fastexit/fastexit.h" // fast-exit (research/276)
 #include "plus/multiinstance/multiinstance.h" // research/337: Charis viewers on one GPU make room for the one in front
+#include "llvkdevice.h" // research/414 vk-early-start: the Vulkan instance and the pipeline cache file read early
 // </plus>
 
 #ifdef LL_DISCORD
@@ -782,10 +785,52 @@ public:
 };
 
 
+// <plus> game input (research/414 G): LLGameControl::init() (SDL gamepad subsystem, mappings file, settings) is
+// a start-up cost (timed by the StartTrace marks); it is run by the first of: the login's wait for the response, the Game Control preferences
+// panel, STATE_WORLD_INIT (or at the old place in init() when PlusDeferGameControl is off). Later calls do nothing.
+void LLAppViewer::ensureGameControl()
+{
+    static bool s_done = false; // the login's wait calls this every frame: no std::function is built after the first call
+    if (s_done)
+    {
+        return;
+    }
+    s_done = true;
+    llassert(on_main_thread()); // SDL's gamepad subsystem is started on the main thread
+    plus::loginfast::startMark("LLGameControl::init: begin"); // the (+X) of the next mark is then this init's own first step
+    LLGameControl::init(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "gamecontrollerdb.txt"),
+        [](const std::vector<std::string>& keys) -> LLSD
+        {
+            LLSD result = LLSD::emptyMap();
+            for (const std::string& key : keys)
+            {
+                if (gSavedSettings.controlExists(key))
+                {
+                    result[key] = gSavedSettings.getLLSD(key);
+                }
+            }
+            return result;
+        },
+        [](const LLSD& key_values)
+        {
+            for (auto it = key_values.beginMap(); it != key_values.endMap(); ++it)
+            {
+                if (gSavedSettings.controlExists(it->first))
+                {
+                    gSavedSettings.setLLSD(it->first, it->second);
+                }
+            }
+        },
+        []() { LLPanelPreferenceGameControl::updateDeviceList(); },
+        [](const char* label) { plus::loginfast::startMark(label); });
+}
+// </plus>
+
 bool LLAppViewer::init()
 {
     LL_PROFILE_ZONE_SCOPED;
 
+    plus::loginfast::startMark("LLAppViewer::init begin"); // <plus> startup trace (research/399) </plus>
     setupErrorHandling(mSecondInstance);
 
     //
@@ -822,6 +867,19 @@ bool LLAppViewer::init()
     }
 
     LL_INFOS("InitInfo") << "Configuration initialized." << LL_ENDL ;
+    plus::loginfast::startMark("config"); // <plus> startup trace (research/399) </plus>
+
+    // <plus> research/414 V1 (vk-early-start): vkCreateInstance on a thread of its own while the start goes on; the
+    // window's device (createWindow, below) waits for it. The guard joins the early threads at every way out of init()
+    // (initHardwareTest's early out, initCache failing, the returns below), so none is running when the process ends.
+    // Not started in the GPU benchmark's child process, with HeadlessClient (no device is made), nor when
+    // PlusEarlyVulkanInstance is off (a safe start turns it off).
+    LLVKDevice::EarlyThreadsGuard early_vulkan_guard;
+    if (!gGPUBenchmarkMode && !gSavedSettings.getBOOL("HeadlessClient") && gSavedSettings.getBOOL("PlusEarlyVulkanInstance"))
+    {
+        LLVKDevice::instance().startEarlyInstance(LLRHI::envSet("LLRHI_VK_VALIDATION"));    // attach_window's expression
+    }
+    // </plus>
 
     //set the max heap size.
     initMaxHeapSize() ;
@@ -844,6 +902,7 @@ bool LLAppViewer::init()
     mAppCoreHttp.init();
 
     LL_INFOS("InitInfo") << "LLCore::Http initialized." << LL_ENDL ;
+    plus::loginfast::startMark("http"); // <plus> startup trace (research/399) </plus>
 
     LLMachineID::init();
 
@@ -856,6 +915,7 @@ bool LLAppViewer::init()
 
     initThreads();
     LL_INFOS("InitInfo") << "Threads initialized." << LL_ENDL ;
+    plus::loginfast::startMark("threads"); // <plus> startup trace (research/399) </plus>
 
     // Initialize settings early so that the defaults for ignorable dialogs are
     // picked up and then correctly re-saved after launching the updater (STORM-1268).
@@ -884,6 +944,7 @@ bool LLAppViewer::init()
     }
 
     LL_INFOS("InitInfo") << "UI initialized." << LL_ENDL ;
+    plus::loginfast::startMark("ui"); // <plus> startup trace (research/399) </plus>
 
     // NOW LLUI::getLanguage() should work. gDirUtilp must know the language
     // for this session ASAP so all the file-loading commands that follow,
@@ -940,6 +1001,7 @@ bool LLAppViewer::init()
     LLUI::getInstance()->mHelpImpl = LLViewerHelp::getInstance();
 
     LL_INFOS("InitInfo") << "UI initialization is done." << LL_ENDL ;
+    plus::loginfast::startMark("ui done"); // <plus> startup trace (research/399) </plus>
 
     // Load translations for tooltips
     LLFloater::initClass();
@@ -990,6 +1052,7 @@ bool LLAppViewer::init()
         LL_WARNS("InitInfo") << "initHardwareTest() failed." << LL_ENDL;
         // quit immediately
         LL_PROFILER_FRAME_END;
+        LLVKDevice::instance().joinEarlyThreads(); // <plus> research/414: before the singletons go (the guard would join after them) </plus>
         LLSingletonBase::deleteAll();
         cleanupConsole();
         delete mSettingsLocationList;
@@ -1003,6 +1066,7 @@ bool LLAppViewer::init()
         return false;
     }
     LL_INFOS("InitInfo") << "Hardware test initialization done." << LL_ENDL ;
+    plus::loginfast::startMark("hardware test init (no benchmark)"); // <plus> startup trace (research/399) </plus>
 
     // Prepare for out-of-memory situations, during which we will crash on
     // purpose and save a dump.
@@ -1022,6 +1086,15 @@ bool LLAppViewer::init()
         return false;
     }
     LL_INFOS("InitInfo") << "Cache initialization is done." << LL_ENDL ;
+    plus::loginfast::startMark("cache"); // <plus> startup trace (research/399) </plus>
+
+    // <plus> research/414 V2 (vk-early-start): the pipeline cache file is read and checked on a thread of its own (the
+    // viewer's cache folder is set now); the device's createPipelineCache collects it. The guard above joins it.
+    if (!gGPUBenchmarkMode && !gSavedSettings.getBOOL("HeadlessClient") && gSavedSettings.getBOOL("PlusPipelineCacheReadAhead"))
+    {
+        LLVKDevice::instance().startCacheReadAhead();
+    }
+    // </plus>
 
     // Initialize event recorder
     LLViewerEventRecorder::createInstance();
@@ -1051,6 +1124,7 @@ bool LLAppViewer::init()
     // </plus>
     initWindow();
     LL_INFOS("InitInfo") << "Window is initialized." << LL_ENDL ;
+    plus::loginfast::startMark("window"); // <plus> startup trace (research/399) </plus>
 
     // <plus> research/337 (plus/multiinstance): the registry of this user's Charis viewers (the GPU and the cache are known now)
     if (!gGPUBenchmarkMode)
@@ -1058,9 +1132,11 @@ bool LLAppViewer::init()
         plus::multiinstance::init();
     }
     // </plus>
+    plus::loginfast::startMark("multiinstance::init done"); // <plus> startup trace (research/413) </plus>
 
     // writeSystemInfo can be called after window is initialized (gViewerWindow non-null)
     writeSystemInfo();
+    plus::loginfast::startMark("writeSystemInfo done"); // <plus> startup trace (research/413) </plus>
 
     // initWindow also initializes the Feature List, so now we can initialize this global.
     LLCubeMap::sUseCubeMaps = LLFeatureManager::getInstance()->isFeatureAvailable("RenderCubeMap");
@@ -1069,6 +1145,7 @@ bool LLAppViewer::init()
     LLInitClassList::instance().fireCallbacks();
 
     LLFolderViewItem::initClass(); // SJB: Needs to happen after initWindow(), not sure why but related to fonts
+    plus::loginfast::startMark("LLInitClassList, FolderViewItem::initClass done"); // <plus> startup trace (research/413) </plus>
 
     gGLManager.getGLInfo(gDebugInfo);
     gGLManager.printGLInfoString();
@@ -1189,35 +1266,25 @@ bool LLAppViewer::init()
     gSimLastTime = gRenderStartTime.getElapsedTimeF32();
     gSimFrames = (F32)gFrameCount;
 
+    plus::loginfast::startMark("hardware checks and notifications done"); // <plus> startup trace (research/413) </plus>
     if (gSavedSettings.getBOOL("JoystickEnabled"))
     {
         LLViewerJoystick::getInstance()->init(false);
     }
+    plus::loginfast::startMark("joystick init done"); // <plus> startup trace (research/413) </plus>
 
-    LLGameControl::init(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "gamecontrollerdb.txt"),
-        [](const std::vector<std::string>& keys) -> LLSD
-        {
-            LLSD result = LLSD::emptyMap();
-            for (const std::string& key : keys)
-            {
-                if (gSavedSettings.controlExists(key))
-                {
-                    result[key] = gSavedSettings.getLLSD(key);
-                }
-            }
-            return result;
-        },
-        [](const LLSD& key_values)
-        {
-            for (auto it = key_values.beginMap(); it != key_values.endMap(); ++it)
-            {
-                if (gSavedSettings.controlExists(it->first))
-                {
-                    gSavedSettings.setLLSD(it->first, it->second);
-                }
-            }
-        },
-        []() { LLPanelPreferenceGameControl::updateDeviceList(); });
+    // <plus> game input init is done at the first need (research/414 G): ensureGameControl() below, from
+    // the login (STATE_LOGIN_PROCESS_RESPONSE), the Game Control preferences panel or STATE_WORLD_INIT
+    if (!gSavedSettings.getBOOL("PlusDeferGameControl"))
+    {
+        ensureGameControl();
+        plus::loginfast::startMark("LLGameControl::init done");
+    }
+    else
+    {
+        plus::loginfast::startMark("LLGameControl::init deferred");
+    }
+    // </plus>
 
     try
     {
@@ -1227,6 +1294,7 @@ bool LLAppViewer::init()
     {
         LLNotificationsUtil::add("CorruptedProtectedDataStore");
     }
+    plus::loginfast::startMark("initializeSecHandler done"); // <plus> startup trace (research/413) </plus>
 
     gGLActive = false;
 
@@ -1241,6 +1309,7 @@ bool LLAppViewer::init()
     {
         LL_WARNS("InitInfo") << "Skipping updater check." << LL_ENDL;
     }
+    plus::loginfast::startMark("initVVMUpdateCheck done"); // <plus> startup trace (research/413) </plus>
 
     {
         // Iterate over --leap command-line options. But this is a bit tricky: if
@@ -1294,6 +1363,7 @@ bool LLAppViewer::init()
     }
 
     LLAgentLanguage::init();
+    plus::loginfast::startMark("leap, language and date formats done"); // <plus> startup trace (research/413) </plus>
 
     /// Tell the Coprocedure manager how to discover and store the pool sizes
     // what I wanted
@@ -1316,12 +1386,14 @@ bool LLAppViewer::init()
     LLVoiceChannel::initClass();
     LLVoiceClient::initParamSingleton(gServicePump);
     LLVoiceChannel::setCurrentVoiceChannelChangedCallback(boost::bind(&LLFloaterIMContainer::onCurrentChannelChanged, _1), true);
+    plus::loginfast::startMark("voice client created"); // <plus> startup trace (research/413) </plus>
 
     joystick = LLViewerJoystick::getInstance();
     joystick->setNeedsReset(true);
     /*----------------------------------------------------------------------*/
     // Load User's bindings
     loadKeyBindings();
+    plus::loginfast::startMark("loadKeyBindings done"); // <plus> startup trace (research/413) </plus>
 
     //LLSimpleton creations
     LLEnvironment::createInstance();
@@ -1340,6 +1412,7 @@ bool LLAppViewer::init()
         gDirUtilp->deleteDirAndContents(gDirUtilp->getDumpLogsDirPath());
     }
 #endif
+    plus::loginfast::startMark("LLAppViewer::init end"); // <plus> startup trace (research/413) </plus>
     LL_PROFILER_FRAME_END;
     return true;
 }
@@ -2038,6 +2111,7 @@ bool LLAppViewer::fastExit()
     }
     plus::fastexit::commit();           // normally done long ago, when the quit was settled; for an exit that did not pass idleShutdown
     plus::exitwatch::prepare();         // reads PlusExitWatchdog* now; arm() comes after the settings are written (below)
+    plus::exitwatch::armGuard(false);   // research/425: moves the guard's deadline to now + 45 s at least: covers what comes before arm() (the UI shutdown's waits on the GPU)
     LLPluginProcessParent::shutdown();  // goodbye to the plugin processes (does not wait)
 
 #if LL_VELOPACK
@@ -2075,6 +2149,9 @@ bool LLAppViewer::fastExit()
     removeCacheFiles("*.clothing");
     // The UI is destroyed as in cleanup(): many panels write their state (the inventory filters, the chat window's
     // folds, the sort orders) into the settings when they are deleted, and that must come before the settings are saved.
+    // The debug console's line buffer is one of those views: stop logging into it first, as cleanup() does. Without
+    // this the first line logged after the views are deleted crashes (after a login), and nothing below is saved.
+    LLError::logToFixedBuffer(NULL);
     if (gViewerWindow)
     {
         gViewerWindow->shutdownViews();
@@ -2084,7 +2161,7 @@ bool LLAppViewer::fastExit()
     saveDataAtExit();                   // the settings, the lists, the location history
     plus::exittime::mark("fastExit: data saved");
     // From here a join or a write that never returns (the texture cache, the pipeline cache, the inventory cache's
-    // compression) ends the process after PlusExitWatchdogSeconds (research/292, 10 s): the settings are on disk.
+    // compression) ends the process after PlusExitWatchdogSeconds + 2 s (research/292, 10 s by default), or at the guard's deadline if that is later (research/425, 45 s from the start of the fast exit): the settings are on disk.
     plus::exitwatch::arm();
 
     // The workers that write the texture cache: let them finish what they hold (1 s at most), then the
@@ -2110,6 +2187,7 @@ bool LLAppViewer::cleanup()
 {
     plus::exittime::begin("cleanup: start"); // <plus> exit-measure (research/276): an exit that came by no quit request starts its clock here </plus>
     plus::exitwatch::prepare(); // <plus> exit-hang (research/292): read the watchdog setting before gSavedSettings is emptied </plus>
+    if (plus::fastexit::hidden()) { plus::exitwatch::armGuard(false); } // <plus> research/425: the window is hidden and the official cleanup runs (a rare exit, forceQuit): a stretch of 45 s from here </plus>
     plus::rlv::cleanup(); // <plus> rlv: let go of the observers and signals while the singletons they use are alive (plus/rlv) </plus>
     plus::multiinstance::shutdown(); // <plus> research/337: the priority as it was, the registry slot given back (plus/multiinstance) </plus>
 
@@ -2258,6 +2336,7 @@ bool LLAppViewer::cleanup()
         delete sai;
         gAudiop->setStreamingAudioImpl(NULL);
 
+        plus::rainaudio::shutdown(); // <plus> rain sound (research/400): its sources and buffers go while the OpenAL context lives </plus>
         // shut down the audio subsystem
         gAudiop->shutdown();
 
@@ -2347,6 +2426,7 @@ bool LLAppViewer::cleanup()
 
     plus::exittime::mark("cleanup: selections, objects, volumes, parcels"); // <plus> exit-measure </plus>
     saveDataAtExit(); // <plus> fast-exit (research/276): the block that was here, moved into a function the fast exit also calls </plus>
+    if (plus::fastexit::hidden()) { plus::exitwatch::armGuard(false); } // <plus> research/425: the next stretch (the singletons' deletion up to arm()) gets its 45 s </plus>
 
     // Stop the plugin read thread if it's running.
     LLPluginProcessParent::setUseReadThread(false);
@@ -3733,7 +3813,9 @@ bool LLAppViewer::initWindow()
         .ignore_pixel_depth(ignorePixelDepth)
         .first_run(mIsFirstRun);
 
+    plus::loginfast::startMark("before LLViewerWindow (GPU benchmark inside)"); // <plus> startup trace (research/399) </plus>
     gViewerWindow = new LLViewerWindow(window_params);
+    plus::loginfast::startMark("after LLViewerWindow"); // <plus> startup trace (research/399) </plus>
 
     LL_INFOS("AppInit") << "gViewerwindow created." << LL_ENDL;
 
@@ -3840,7 +3922,9 @@ bool LLAppViewer::initWindow()
         LLSplashScreen::update(LLTrans::getString("StartupPreparingShaders"));
     }
     // </plus>
+    plus::loginfast::startMark("before gPipeline.init"); // <plus> startup trace (research/399) </plus>
     gPipeline.init();
+    plus::loginfast::startMark("after gPipeline.init"); // <plus> startup trace (research/399) </plus>
     // <plus> fix-round27: back to the plain message for the rest of the start
     if (!gGPUBenchmarkMode)
     {
@@ -6224,6 +6308,7 @@ void LLAppViewer::idle()
 
             // this line actually commits the changes we've made to source positions, etc.
             gAudiop->idle();
+            plus::rainaudio::update(); // <plus> rain sound (research/400): after the engine's idle; a flag test while it does not rain </plus>
         }
     }
 

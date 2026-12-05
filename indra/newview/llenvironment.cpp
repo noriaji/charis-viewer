@@ -62,6 +62,7 @@
 #include "llviewergenericmessage.h"
 #include "llexperiencelog.h"
 #include "plus/envmemo/envmemo.h" // <plus> research/187 N4 </plus>
+#include "plus/physlight/physlight.h" // <plus> physlight (research/416) </plus>
 #include "plus/skyweather/skyweather.h" // <plus> sky-weather: mark the land's weather as it arrives </plus>
 
 //=========================================================================
@@ -1654,6 +1655,11 @@ void LLEnvironment::update(const LLViewerCamera * cam)
         // update clouds, sun, and general
         updateCloudScroll();
 
+        // <plus> physlight (research/416): the sky of this frame, as it is after the step above and before the uniforms are made from it
+        // (the sun may have just set: the factors, the exposure ratio and the uniforms must be of the same sky)
+        plus::physlight::frameFromEnvironment();
+        // </plus>
+
         // cache this for use in rotating the rotated light vec for shader param updates later...
         mLastCamYaw = cam->getYaw() + SUN_DELTA_YAW;
     }
@@ -2083,6 +2089,7 @@ void LLEnvironment::coroUpdateEnvironment(S32 parcel_id, S32 track_no, UpdateInf
     {
         body[KEY_ENVIRONMENT][KEY_DAYCYCLE] = updates->mDayp->getSettings();
         LLSkyWeather::stripFromDayCycle(body[KEY_ENVIRONMENT][KEY_DAYCYCLE]); // <plus> sky-weather (research/371): the server may refuse keys it does not know </plus>
+        LLSkyIlluminance::stripFromDayCycle(body[KEY_ENVIRONMENT][KEY_DAYCYCLE]); // <plus> physlight (research/416): the same for the illuminance </plus>
     }
     else if (!updates->mSettingsAsset.isNull())
     {
@@ -2927,7 +2934,7 @@ void LLEnvironment::saveToSettings()
                 const std::string name = day->getName();
                 const LLUUID asset_id = day->getAssetId();
                 // <plus> sky-weather: a day cycle with a weather is not saved by its id (the asset is the author's, with no mark and not the weather as it is now): whole, or not at all
-                if (asset_id.notNull() && !plus::skyweather::hasAnyWeather(day))
+                if (asset_id.notNull() && !plus::skyweather::hasAnyWeather(day) && !LLSkyIlluminance::hasAnyIlluminance(day)) // physlight (research/416): the same for illuminance
                 // </plus>
                 {
                     // just save the id
@@ -2953,7 +2960,7 @@ void LLEnvironment::saveToSettings()
                 const std::string name = sky->getName();
                 const LLUUID asset_id = sky->getAssetId();
                 // <plus> sky-weather: a sky with a weather is not saved by its id (the asset is the author's, with no mark and not the weather as it is now): whole, or not at all
-                if (asset_id.notNull() && !plus::skyweather::hasAnyWeather(sky))
+                if (asset_id.notNull() && !plus::skyweather::hasAnyWeather(sky) && !LLSkyIlluminance::hasAnyIlluminance(sky)) // physlight (research/416): the same for illuminance
                 // </plus>
                 {
                     // just save the id

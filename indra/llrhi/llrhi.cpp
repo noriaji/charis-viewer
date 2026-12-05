@@ -84,6 +84,9 @@ bool LLRHI::envDefaultOn(const char* name)
     return !env || strcmp(env, "0");
 }
 
+const char* (*LLRHI::sDiagDrawContext)() = nullptr;    // fullbright-diag3 (research/419)
+const bool LLRHI::sSceneStreamFix = !LLRHI::envIs("LLRHI_SCENE_FULLBRIGHT_FIX", "off") && !LLRHI::envIs("LLRHI_SCENE_FULLBRIGHT_FIX", "0");    // fullbright-diag3 fix
+
 bool LLRHI::envSet(const char* name)
 {
     const char* env = std::getenv(name);
@@ -195,6 +198,7 @@ bool LLRHI::sGLDrawsDisabled = false;
 bool LLRHI::sVulkanGL = false;
 void (*LLRHI::sVulkanUnavailableExit)(LLRHI::VulkanUnavailable, const std::string&) = nullptr;
 bool (*LLRHI::sPresentWindow)(void*, U32, U32, U32) = nullptr;
+bool (*LLRHI::sWindowPictureLost)(void*) = nullptr;    // overlay-change-only (research/427)
 F32 (*LLRHI::sGPUBenchmark)() = nullptr;
 void (*LLRHI::sForgetWindow)(void*) = nullptr;
 std::string (*LLRHI::sDescribeDrawTarget)() = nullptr;
@@ -220,8 +224,8 @@ bool LLRHI::sLightBatch = LLRHI::envDefaultOn("LLRHI_LIGHT_BATCH");
 bool (*LLRHI::sLightTableProgram)(U32) = nullptr;
 // Off unless set (and not 0) until the viewer's settings apply (setOITMode).
 bool LLRHI::sOIT = LLRHI::envSet("LLRHI_OIT");
-// Off unless set (and not 0): full OIT is the default (research/55: at
-// Le'eaf, the heaviest alpha, it costs 3 ms of GPU to the hybrid's 1).
+// Off unless set (and not 0): the settings decide (RenderOITMode 1 is hybrid; research/55: at
+// Le'eaf, the heaviest alpha, full OIT costs 3 ms of GPU to the hybrid's 1; research/418 for auto).
 bool LLRHI::sOITHybrid = LLRHI::envSet("LLRHI_OIT_HYBRID");
 // Kept from the start only when LLRHI_OIT turns OIT on (LLRHI_OIT=0 forces it
 // off, so no variant would ever be used); a setting that may use OIT sets it
@@ -235,6 +239,11 @@ bool LLRHI::oitForcedOff()
     static const bool off = std::getenv("LLRHI_OIT") != nullptr && !LLRHI::envSet("LLRHI_OIT");
     return off;
 }
+// research/418: set by setOITMode (RenderOITMode 3); the backend's hooks come with it.
+bool LLRHI::sOITAuto = false;
+bool (*LLRHI::sOITAutoHybrid)() = nullptr;
+void (*LLRHI::sOITAutoReset)() = nullptr;
+void (*LLRHI::sOITAutoSnapshotEnd)() = nullptr;
 bool (*LLRHI::sOITSupported)() = nullptr;
 bool (*LLRHI::sOITSnapshotCheck)() = nullptr;
 
@@ -243,13 +252,24 @@ void LLRHI::setOITMode(U32 mode)
     // The env vars win (tests): read once, as the flags' own defaults are.
     static const bool oit_env = std::getenv("LLRHI_OIT") != nullptr;
     static const bool hybrid_env = std::getenv("LLRHI_OIT_HYBRID") != nullptr;
+    // research/418: LLRHI_OIT_AUTO=0 makes mode 3 the same as 2 (to compare).
+    static const bool auto_off = LLRHI::envFirstChar("LLRHI_OIT_AUTO") == '0';
     if (!oit_env)
     {
         sOIT = mode != 0;
     }
     if (!hybrid_env)
     {
-        sOITHybrid = mode != 2;
+        sOITHybrid = mode == 1;
+    }
+    const bool want_auto = mode == 3 && !auto_off && !hybrid_env;
+    if (want_auto != sOITAuto)
+    {
+        sOITAuto = want_auto;
+        if (sOITAutoReset)
+        {
+            sOITAutoReset();    // switched on or off: a fresh start (full)
+        }
     }
 }
 bool (*LLRHI::sOITBegin)(F32, F32, bool) = nullptr;
@@ -594,6 +614,8 @@ bool LLRHI::sFramePacingGPUBound = LLRHI::envDefaultOn("LLRHI_FRAME_PACING_GPU_B
 // research/179 6.6 4 (cpu-present): on unless LLRHI_PRESENT_THREAD=0 (the default since 2026-10-26,
 // research/179 9: light -0.76 ms, heavy-leeaf-2 no change, no validation warning, resize and minimize fine).
 bool LLRHI::sPresentThread = LLRHI::envDefaultOn("LLRHI_PRESENT_THREAD");
+// research/426: on unless LLRHI_PRESENT_MAIN_LAST=0. Only frames that present other windows are affected.
+bool LLRHI::sPresentMainLast = LLRHI::envDefaultOn("LLRHI_PRESENT_MAIN_LAST");
 bool LLRHI::sPresentMailbox = LLRHI::envIs("LLRHI_PRESENT_MODE", "mailbox");
 // research/393 (E1): the end of frame's vkQueueSubmit on the present thread. Off unless set (and not 0); only
 // with sPresentThread, without VSync, with no other windows and no capture.
@@ -746,6 +768,11 @@ void LLRHI::onFastExit()
     LLRHIVKMirror::onFastExit();
 }
 
+bool LLRHI::onExitWindowHide()
+{
+    return LLRHIVKMirror::onExitWindowHide();
+}
+
 void LLRHI::onFrameNotShown()
 {
     LLRHIVKMirror::onFrameNotShown();
@@ -871,6 +898,7 @@ namespace
         { "framepacing.toggle",   &sFramePacing,         "VSync frame pacing (research/94)" },
         { "pacinggpu.toggle",     &sFramePacingGPUBound, "frame pacing skips the wait while the GPU sets the pace (research/103 F1)" },
         { "presentthread.toggle", &sPresentThread,       "main window present on the present thread without VSync (research/179 6.6 4)" },
+        { "presentmainlast.toggle", &sPresentMainLast,   "the main window's present after the other windows' in a frame that has them (research/426)" },
         { "submitlane.toggle",    &sSubmitLane,          "end of frame submit on the present thread too, with LLRHI_SUBMIT_LANE (research/393)" },
         { "presentmailbox.toggle", &sPresentMailbox,     "MAILBOX before IMMEDIATE without VSync, swapchain made again (research/179 6.6 4)" },
         { "alphacensus.toggle",   &sAlphaCensus,         "alpha census (research/54)" },

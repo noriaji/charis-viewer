@@ -1,0 +1,24 @@
+<rml>
+<!-- The words over a browser view that has no browser (plus/mediapack/mediapackguide.cpp, research/415 3.1.3, 3.3, 3.4). Every
+     word is put in by the code: title, body (the explanation), line (the state's words), bar / fill, and the buttons btn_get,
+     btn_open, btn_cancel (their words are the code's too). -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+</head>
+<body class="bare">
+    <div class="mp-guide">
+        <div class="mp-guide-in">
+            <div id="title" class="mp-guide-title"></div>
+            <div id="body" class="mp-guide-body"></div>
+            <div id="line" class="mp-guide-line hidden"></div>
+            <div id="bar" class="mp-progress hidden"><div id="fill"></div></div>
+            <div class="mp-guide-btns">
+                <button id="btn_get" class="hidden"></button>
+                <button id="btn_open" class="hidden"></button>
+                <button id="btn_cancel" class="hidden"></button>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

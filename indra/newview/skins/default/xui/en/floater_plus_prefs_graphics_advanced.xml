@@ -2134,6 +2134,44 @@
                      tool_tip="How much of the light nearby surfaces send back is added (1: all that is gathered)."
                      top="350"
                      width="439" />
+                    <!-- plus pointshadow (research/188): after the left column's last row, 381 + 10 = 391; the column is 391 + 33 + 14 = 438, under the right one (474) -->
+                    <plus_ps_text
+                     name="PlusPointShadowsText"
+                     follows="left|top"
+                     height="33"
+                     layout="topleft"
+                     left="14"
+                     length="1"
+                     top="391"
+                     type="string"
+                     use_ellipses="true"
+                     width="196">
+                        Point light shadows:
+                    </plus_ps_text>
+                    <plus_ps_combo
+                     name="PlusPointShadows"
+                     control_name="PlusPointShadows"
+                     follows="left|top"
+                     height="33"
+                     layout="topleft"
+                     left="222"
+                     tool_tip="Lamps, candles and glowing signs cast shadows, so their light stops at walls. The lights that look biggest and brightest from here get the shadows (the others still shine through walls); each costs six shadow images and a redraw of what is around it every frame, so only 1 or 2 for now. Needs Shadows: Sun/Moon + Projectors (General page)."
+                     top="391"
+                     width="231">
+                        <plus_ps_combo.item
+                         name="0"
+                         label="Off"
+                         value="0" />
+                        <plus_ps_combo.item
+                         name="1"
+                         label="1 light"
+                         value="1" />
+                        <plus_ps_combo.item
+                         name="2"
+                         label="2 lights"
+                         value="2" />
+                    </plus_ps_combo>
+                    <!-- /plus -->
                     <!-- Right: reflections and OIT (enabled by the code), then the object appear / disappear effects (plus/objectfx) -->
                     <plus_ps_text
                      name="CharisReflectionText"
@@ -2182,7 +2220,7 @@
                      height="33"
                      layout="topleft"
                      left="494"
-                     tool_tip="Draws overlapping transparent surfaces (hair, eyelashes, glass, smoke) in their true order, so hair edges no longer cut holes in what is behind them. Grayed out on graphics cards that lack the features OIT needs."
+                     tool_tip="Draws overlapping transparent surfaces (hair, eyelashes, glass, smoke) in their true order, so hair edges no longer cut holes in what is behind them. Auto draws Everything, but where so many transparent layers overlap that Everything would leave holes (forests, fields of grass) it switches to Avatars only. While it does, transparent things away from avatars are sorted object by object as without OIT, so layers inside one object (leaves, say) can still look misordered, but no holes appear. It goes back to Everything once the scene has stayed light for a few seconds, at most about a minute. Grayed out on graphics cards that lack the features OIT needs."
                      top="98"
                      width="260">
                         <plus_ps_combo.item
@@ -2197,6 +2235,10 @@
                          name="2"
                          label="Everything"
                          value="2" />
+                        <plus_ps_combo.item
+                         name="3"
+                         label="Auto (recommended)"
+                         value="3" />
                     </plus_ps_combo>
                     <plus_ps_check_compat
                      name="OITSnapshotFull"

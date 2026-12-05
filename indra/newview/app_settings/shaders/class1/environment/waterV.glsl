@@ -48,6 +48,13 @@ out vec3 vary_tangent;
 out vec3 vary_normal;
 out vec2 vary_fragcoord;
 
+// <plus> sea (plus/sea, research/402): the vertex's x and y in the agent's space, for the swell's
+// tiles (waterF.glsl). Not the clamped far position: the same point vary_position has.
+#ifdef PLUS_SEA_SWELL
+out vec2 vary_sea_xy;
+#endif
+// </plus>
+
 float wave(vec2 v, float t, float f, vec2 d, float s)
 {
    return (dot(d, v)*f + t*s)*f;
@@ -63,6 +70,11 @@ void main()
     vary_light_dir = normal_matrix * lightDir;
     vary_normal = normal_matrix * vec3(0, 0, 1);
     vary_tangent = normal_matrix * vec3(1, 0, 0);
+// <plus> sea (plus/sea, research/402)
+#ifdef PLUS_SEA_SWELL
+    vary_sea_xy = position.xy;
+#endif
+// </plus>
 
     vec4 oPosition;
 

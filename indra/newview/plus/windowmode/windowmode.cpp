@@ -31,6 +31,10 @@
 
 #include "llviewercontrol.h"
 #include "llviewerwindow.h"
+#include "llappviewer.h"
+#include "llcallbacklist.h"
+#include "llkeyboard.h"
+#include "llviewerinput.h"
 #include "llwindow.h"
 
 #if LL_WINDOWS
@@ -105,6 +109,69 @@ namespace plus::windowmode
                                << height << LL_ENDL;
 #endif
         }
+    }
+
+    namespace
+    {
+        // The press keyToggleBorderless took, until takeBorderlessKeyPress() takes it from the UI. Main thread.
+        struct TakenPress
+        {
+            bool mTaken = false;
+            KEY  mKey   = KEY_NONE;
+            U32  mFrame = 0;
+        };
+        TakenPress sTakenPress;
+
+        bool quitting()
+        {
+            return LLApp::isExiting() || (LLAppViewer::instance() && LLAppViewer::instance()->quitRequested());
+        }
+
+        // The other way round than the window really is (not than the setting): a window that did not follow the
+        // setting (the placement or the monitor could not be read: LLWindowWin32::setBorderless leaves it framed) is
+        // asked again by the next press, and the setting is made the same.
+        void toggle()
+        {
+            if (quitting() || !gViewerWindow || !gViewerWindow->getWindow())
+            {
+                return;
+            }
+            const bool target = !gViewerWindow->getWindow()->getBorderless();
+            gSavedSettings.setBOOL(SETTING_BORDERLESS, target);   // the change signal applies it ...
+            apply(target);                                         // ... and this when the value was the same already
+        }
+    }
+
+    bool keyToggleBorderless(EKeystate state)
+    {
+        // A held key comes again as a DOWN with each of the system's repeats (the global keys are not told a repeat).
+        // Only the binding's own modifiers: the official matching lets Ctrl+Alt (AltGr) or Shift+Alt+Enter through too.
+        // The window is changed on the next idle, not inside the key's handling.
+        if (state != KEYSTATE_DOWN || !gKeyboard || quitting())
+        {
+            return false;
+        }
+        const KEY key = gKeyboard->currentKey();
+        if (!gViewerInput.hasGlobalKeyBinding(key, gKeyboard->currentMask(false), "window_borderless_toggle"))
+        {
+            return false;
+        }
+        sTakenPress = { true, key, gFrameCount };
+        if (!gKeyboard->getKeyRepeated(key))
+        {
+            doOnIdleOneTime([]() { toggle(); });
+        }
+        return false;
+    }
+
+    bool takeBorderlessKeyPress()
+    {
+        // The key and the frame of the press recorded above: a key down of another key, or of this one in a later
+        // frame, is not taken. A press is taken once.
+        const bool taken = sTakenPress.mTaken && gKeyboard && sTakenPress.mKey == gKeyboard->currentKey()
+                           && sTakenPress.mFrame == gFrameCount;
+        sTakenPress.mTaken = false;
+        return taken;
     }
 
     void migrateExclusiveFullscreen()

@@ -438,6 +438,27 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
     }
     // </plus>
 
+    // <plus> login timeline (research/397): curl's phase times, taken before the handle is recycled
+    if (handle)
+    {
+        HttpResponse::TransferStats& p(op->mPlusStats);
+        long connects(-1);
+        p.mHavePhases = curl_easy_getinfo(handle, CURLINFO_NAMELOOKUP_TIME, &p.mNameLookup) == CURLE_OK &&
+            curl_easy_getinfo(handle, CURLINFO_CONNECT_TIME, &p.mConnect) == CURLE_OK &&
+            curl_easy_getinfo(handle, CURLINFO_APPCONNECT_TIME, &p.mAppConnect) == CURLE_OK &&
+            curl_easy_getinfo(handle, CURLINFO_STARTTRANSFER_TIME, &p.mStartTransfer) == CURLE_OK &&
+            curl_easy_getinfo(handle, CURLINFO_TOTAL_TIME, &p.mPhaseTotal) == CURLE_OK;
+        if (curl_easy_getinfo(handle, CURLINFO_SIZE_DOWNLOAD, &p.mBodyBytes) != CURLE_OK)
+        {
+            p.mBodyBytes = -1.0;
+        }
+        if (curl_easy_getinfo(handle, CURLINFO_NUM_CONNECTS, &connects) == CURLE_OK)
+        {
+            p.mNumConnects = connects;
+        }
+    }
+    // </plus>
+
     if (multi_handle && handle)
     {
         // Detach from multi and recycle handle

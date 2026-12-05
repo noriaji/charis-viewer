@@ -72,6 +72,7 @@ uniform vec4 materialize_params;
 uniform vec4 materialize_color;
 void materializeClip(vec3 pos, vec4 plane, vec4 params);
 vec4 materializeEdge(vec3 pos, vec4 plane, vec4 params, vec3 color);
+uniform vec3  plus_light_factors; // physlight (research/416 s31): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too)
 // </plus>
 vec4 encodeNormal(vec3 n, float env, float gbuffer_flag);
 
@@ -117,7 +118,7 @@ void main()
     emissive *= srgb_to_linear(texture(emissiveMap, emissive_texcoord.xy).rgb);
     // <plus> plus/materialize (research/256): the band's edge (and the wireframe's
     // lines) glows (only where the G-buffer has the emissive target, as the material's own emissive)
-    emissive += materializeEdge(vary_position, materialize_plane, materialize_params, materialize_color.rgb).rgb;
+    emissive += materializeEdge(vary_position, materialize_plane, materialize_params, materialize_color.rgb).rgb / (1.0 + plus_light_factors.y); // physlight (research/416 s31): the G-buffer's emission is times the main light's factor later; the band is not
     // </plus>
 
     tnorm *= gl_FrontFacing ? 1.0 : -1.0;

@@ -1873,7 +1873,7 @@
     height="18"
     layout="topleft"
     name="OITMode"
-    tool_tip="Draws overlapping transparent surfaces (hair, eyelashes, glass, smoke) in their true order, so hair edges no longer cut holes in what is behind them. Grayed out on graphics cards that lack the features OIT needs."
+    tool_tip="Draws overlapping transparent surfaces (hair, eyelashes, glass, smoke) in their true order, so hair edges no longer cut holes in what is behind them. Auto draws Everything, but where so many transparent layers overlap that Everything would leave holes (forests, fields of grass) it switches to Avatars only. While it does, transparent things away from avatars are sorted object by object as without OIT, so layers inside one object (leaves, say) can still look misordered, but no holes appear. It goes back to Everything once the scene has stayed light for a few seconds, at most about a minute. Grayed out on graphics cards that lack the features OIT needs."
     width="250"
     left="440"
     top_delta="18">
@@ -1889,6 +1889,10 @@
       label="Everything"
       name="2"
       value="2" />
+    <combo_box.item
+      label="Auto (recommended)"
+      name="3"
+      value="3" />
   </combo_box>
   <check_box
     control_name="RenderOITSnapshotFull"

@@ -1,0 +1,40 @@
+<rml>
+<!-- The media parts window (plus/mediapack/mediapacksettings.cpp, research/415 3.1.1). Its words are "[[name]]": the <string>s of
+     floater_plus_mediapack.xml (en, ja). The ids the C++ uses, per pack (b_ browser, s_ music and video): _name, _line, _bar / _fill,
+     the buttons _get (its word is the code's), _cancel, _remove, _file; and the select consent (its options are put in by the code). -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+</head>
+<body class="bare">
+    <div class="mps">
+        <div class="mps-card">
+            <div id="b_name" class="mps-name"></div>
+            <div id="b_line" class="mps-line"></div>
+            <div id="b_bar" class="mp-progress hidden"><div id="b_fill"></div></div>
+            <div class="mps-btns">
+                <button id="b_get" class="hidden" title="[[tip_get]]"></button>
+                <button id="b_cancel" class="hidden" title="[[tip_cancel]]">[[btn_cancel]]</button>
+                <button id="b_remove" class="hidden" title="[[tip_remove]]">[[btn_remove]]</button>
+                <button id="b_file" class="hidden" title="[[tip_file]]">[[btn_file]]</button>
+            </div>
+        </div>
+        <div class="mps-card">
+            <div id="s_name" class="mps-name"></div>
+            <div id="s_line" class="mps-line"></div>
+            <div id="s_bar" class="mp-progress hidden"><div id="s_fill"></div></div>
+            <div class="mps-btns">
+                <button id="s_get" class="hidden" title="[[tip_get]]"></button>
+                <button id="s_cancel" class="hidden" title="[[tip_cancel]]">[[btn_cancel]]</button>
+                <button id="s_remove" class="hidden" title="[[tip_remove]]">[[btn_remove]]</button>
+                <button id="s_file" class="hidden" title="[[tip_file]]">[[btn_file]]</button>
+            </div>
+        </div>
+        <div class="mps-consent" title="[[tip_consent]]">
+            <div class="mps-consent-label">[[consent_label]]</div>
+            <select id="consent" class="ps-select mps-select"></select>
+        </div>
+        <div class="hint mps-where">[[where]]</div>
+    </div>
+</body>
+</rml>

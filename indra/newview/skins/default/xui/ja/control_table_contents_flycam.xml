@@ -49,4 +49,9 @@
 		<columns name="lst_action" tool_tip="撮影モードに入ります。撮影モード中に押すと抜けます（文字の入力中でも効きます）" value="撮影モードに入る／抜ける"/>
 	</rows>
 	<!-- /plus -->
+	<!-- plus: フライカム中もボーダーレス全画面を切り替える（plus/windowmode） -->
+	<rows name="window_borderless_toggle" value="window_borderless_toggle">
+		<columns name="lst_action" tool_tip="ボーダーレス全画面のオン／オフを切り替えます（既定は Alt+Enter）。文字の入力中でも効きます" value="ボーダーレス全画面の切り替え"/>
+	</rows>
+	<!-- /plus -->
 </contents>

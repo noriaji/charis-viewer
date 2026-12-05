@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Media parts (plus/mediapack, research/415 3.2): the chip at the bottom right while a part is being fetched, removed,
+  failed or broken, and the one-time "get the parts?" reminders once the world is up. mediapackui.cpp makes it in the
+  root view like plus/update's chip (12 from the right and the bottom of the area between the toolbars, above the safe
+  mode badge and the update chip; at the back of the root view in the world, at the front at the login screen), hides it
+  in the photo screen and with the UI hidden, and takes it away once nothing is to be said.
+  The content is app_settings/plus/rmlui/mediapack_chip.rml in a plus_rml_view (RmlUi); the words are composed by the
+  code (panel_plus_mediapack_strings.xml); the document has only the "[[name]]" tool tip of x.
+  Size (1080 base): 520 x 52: the words (cut with an ellipsis, the whole text in the tool tip), the button, x, and under
+  them a bar of 6 for a download or an unpack.
+-->
+<panel
+ background_visible="false"
+ follows="right|bottom"
+ height="52"
+ layout="topleft"
+ mouse_opaque="false"
+ name="plus_mediapack_chip"
+ width="520">
+    <string name="tip_close">Hides this</string>
+    <plus_rml_view
+     name="body"
+     document="mediapack_chip.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="0"
+     width="520"
+     height="52" />
+</panel>

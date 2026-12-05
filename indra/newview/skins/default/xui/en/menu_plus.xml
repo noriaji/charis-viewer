@@ -32,6 +32,20 @@
         <menu_item_check.on_click
          function="Plus.PhotoScreen.Toggle" />
     </menu_item_check>
+    <!-- windowmode: borderless fullscreen (plus/windowmode), the setting PlusBorderless. Checked: on. Alt+Enter is the
+         global key window_borderless_toggle of the key settings; the shortcut is only in the label, not in `shortcut=`: a
+         menu shortcut reserves its key (LLKeyConflictHandler::isReservedByMenu), and the key settings could then neither
+         change nor remove it. Same switch: Preferences > Charis. -->
+    <menu_item_check
+     label="Borderless Fullscreen (default key: Alt+Enter)"
+     name="BorderlessFullscreen">
+        <menu_item_check.on_check
+         function="CheckControl"
+         parameter="PlusBorderless" />
+        <menu_item_check.on_click
+         function="ToggleControl"
+         parameter="PlusBorderless" />
+    </menu_item_check>
     <!-- quickprefs: the settings the user picks and the environment presets (plus/quickprefs). Checked: shown. -->
     <menu_item_check
      label="Quick Preferences"
@@ -162,6 +176,17 @@
          function="Floater.Toggle"
          parameter="plus_protected_folders" />
     </menu_item_check>
+    <!-- favoriteswindow: the inventory's Favorites tab in a window of its own (plus/favoriteswindow). Checked: shown. -->
+    <menu_item_check
+     label="Inventory Favorites"
+     name="FavoritesWindow">
+        <menu_item_check.on_check
+         function="Floater.Visible"
+         parameter="plus_favorites" />
+        <menu_item_check.on_click
+         function="Floater.Toggle"
+         parameter="plus_favorites" />
+    </menu_item_check>
     <!-- keywords: a line of chat that holds a listed word gets a color, a sound and/or a notice (plus/keywords). Checked: shown. -->
     <menu_item_check
      label="Chat Keywords"
@@ -172,6 +197,20 @@
         <menu_item_check.on_click
          function="Floater.Toggle"
          parameter="plus_keywords" />
+    </menu_item_check>
+    <!-- outfits: the outfit list as an RmlUi window that builds an outfit's contents when it is opened (plus/outfits, research/398).
+         Registered only with RmlUi (not in safe mode, PlusRmlUiWindows on): with RmlUi off the item is hidden (Plus.Outfits.Available). Checked: shown. -->
+    <menu_item_check
+     label="Outfits (new)"
+     name="PlusOutfits">
+        <menu_item_check.on_check
+         function="Floater.Visible"
+         parameter="plus_outfits" />
+        <menu_item_check.on_click
+         function="Floater.Toggle"
+         parameter="plus_outfits" />
+        <menu_item_check.on_visible
+         function="Plus.Outfits.Available" />
     </menu_item_check>
     <!-- slwx: sets the [slwx ...] weather tag in the description of the parcel you stand on (plus/slwx). Checked: shown.
          Withdrawn 2026-11-07, brought back 2026-11-15. Only this menu opens it: secondlife:///app/openfloater links

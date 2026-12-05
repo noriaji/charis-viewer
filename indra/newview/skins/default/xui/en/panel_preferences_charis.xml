@@ -10,7 +10,7 @@
      Size (1080 base; a preferences page, research/266 3. and plus/prefscharis/prefs_tab_template.xml): 574 x 515;
      the sub-tabs' strip 36 at the top 4, the pages under it 475 high, each a scroll_container (574) with a panel 557
      wide (574 less the scroll bar 15 and the border 2) and as high as its rows. Headings 40, checks 30, buttons 40,
-     drop-down rows 33, notes 18, 10 between sections, 6 before buttons, 10 above and 14 below. The pages: display 271, graphics 285, controls 302, people 342, ai 130, rlva 266, other 282,
+     drop-down rows 33, notes 18, 10 between sections, 6 before buttons, 10 above and 14 below. The pages: display 362, graphics 285, controls 302, people 342, ai 130, rlva 266, other 282,
      so none scrolls at the default size (they do in a window made shorter). Rows are 529 wide; ja lines are at
      most 38 characters (529 less the check box, / 13). -->
 <panel
@@ -68,7 +68,7 @@
             name="list_display"
             background_visible="false"
             follows="left|top"
-            height="271"
+            height="362"
             layout="topleft"
             left="0"
             mouse_opaque="false"
@@ -115,7 +115,7 @@
               label="Borderless fullscreen (the window fills the screen)"
               layout="topleft"
               left="14"
-              tool_tip="The window fills the screen without a frame. It changes at once."
+              tool_tip="The window fills the screen without a frame. It changes at once. Its key (Alt+Enter by default) switches it too."
               top="100"
               width="529" />
             <plus_ps_check
@@ -190,6 +190,48 @@
               left="14"
               tool_tip="While you use the UI on a slow PC, the world is drawn less often so that the UI keeps up. On by default: turn it off if it misbehaves."
               top="227"
+              width="529" />
+            <plus_ps_check
+              name="c_inv_thumb_tips"
+              control_name="FSShowInventoryThumbnailTooltips"
+              follows="left|top|right"
+              height="30"
+              label="Show the picture of an inventory folder or item when the mouse rests on it"
+              layout="topleft"
+              left="14"
+              tool_tip="Hovering over an inventory folder or item that has a picture shows the picture in a tooltip (as in Firestorm)."
+              top="257"
+              width="529" />
+            <plus_ps_slider_compat
+              name="s_inv_thumb_tip_delay"
+              control_name="FSInventoryThumbnailTooltipsDelay"
+              enabled_control="FSShowInventoryThumbnailTooltips"
+              decimal_digits="2"
+              follows="left|top|right"
+              height="31"
+              increment="0.1"
+              initial_value="0.7"
+              label="Picture tooltip delay:"
+              label_width="180"
+              layout="topleft"
+              left="14"
+              max_val="5"
+              min_val="0.1"
+              text_width="50"
+              tool_tip="Seconds the mouse rests on an inventory folder or item before its picture shows."
+              top="287"
+              width="529" />
+            <plus_ps_check
+              name="c_inv_first_image_tip"
+              control_name="PlusInvFolderFirstImageTip"
+              enabled_control="FSShowInventoryThumbnailTooltips"
+              follows="left|top|right"
+              height="30"
+              label="A folder with no picture shows the first image in it"
+              layout="topleft"
+              left="14"
+              tool_tip="A folder that has no picture registered shows the first texture in it (by name) in the tooltip. Off: only a registered picture shows (and, as in the official viewer, the one texture of an outfit that has just one)."
+              top="318"
               width="529" />
           </panel>
         </scroll_container>
@@ -408,7 +450,7 @@
             name="list_controls"
             background_visible="false"
             follows="left|top"
-            height="302"
+            height="440"
             layout="topleft"
             left="0"
             mouse_opaque="false"
@@ -509,6 +551,57 @@
               <plus_ps_check.commit_callback
                 function="Plus.AO.ToggleStands" />
             </plus_ps_check>
+            <plus_ps_header
+              name="h_rain_sound"
+              divider="top"
+              follows="left|top|right"
+              height="40"
+              label="Rain Sound"
+              layout="topleft"
+              left="14"
+              size="sub"
+              top="298"
+              width="529" />
+            <plus_ps_check
+              name="c_rain_sound"
+              control_name="PlusRainSound"
+              follows="left|top|right"
+              height="30"
+              label="Play the sound of rain"
+              layout="topleft"
+              left="14"
+              tool_tip="While it rains (the viewer's rain, a parcel's or the sky's weather) the rain is heard: on the ground, on a roof over you, through windows and doors, and single drops. It follows the Ambient volume and its mute. The thunder is separate: it is not switched off here (its volume is Thunder Volume in the photo tools, Rain and Snow)."
+              top="338"
+              width="529" />
+            <plus_ps_slider_compat
+              name="s_rain_sound_volume"
+              control_name="PlusRainSoundVolume"
+              decimal_digits="2"
+              follows="left|top|right"
+              height="31"
+              increment="0.05"
+              initial_value="0.7"
+              label="Rain volume:"
+              label_width="180"
+              layout="topleft"
+              left="14"
+              max_val="1"
+              min_val="0"
+              text_width="50"
+              tool_tip="The volume of the rain sound, on top of the Ambient volume. The thunder has its own volume (Thunder Volume in the photo tools, Rain and Snow)."
+              top="368"
+              width="529" />
+            <plus_ps_check
+              name="c_rain_sound_occlusion"
+              control_name="PlusRainSoundOcclusion"
+              follows="left|top|right"
+              height="30"
+              label="Roofs and walls shut the rain out"
+              layout="topleft"
+              left="14"
+              tool_tip="Under a roof the rain is muffled and becomes the drumming on the roof; through a window or door you hear the rain outside from that side. Off: always the sound of the open air. It also applies to the thunder."
+              top="402"
+              width="529" />
           </panel>
         </scroll_container>
       </panel>

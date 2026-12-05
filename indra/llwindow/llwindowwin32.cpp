@@ -29,6 +29,7 @@
 #if LL_WINDOWS && !LL_MESA_HEADLESS
 
 #include "llwindowwin32.h"
+#include "llstartspan.h" // <plus> startup trace (research/413) </plus>
 
 // LLWindow library includes
 #include "llgamecontrol.h"
@@ -1657,11 +1658,13 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
         mRect = rect;
         mClientRect = client_rect;
     }
+    LLStartSpan trace_span;  // startup trace (research/413)
     if (!gLLRHIAttachWindow || !gLLRHIAttachWindow(mWindowHandle))
     {
         close();
         return false;
     }
+    trace_span.done("Vulkan device ready (attach window, total)");
     // </plus>
 
     if (!gGLManager.initGL())
@@ -1790,6 +1793,7 @@ void LLWindowWin32::recreateWindow(RECT window_rect, DWORD dw_ex_style, DWORD dw
         };
     // But how we pass window_work to the window thread depends on whether we
     // already have a window handle.
+    LLStartSpan trace_span; // <plus> startup trace (research/413) </plus>
     if (!oldWindowHandle)
     {
         // Pass window_work using the WorkQueue: without an existing window
@@ -1810,6 +1814,7 @@ void LLWindowWin32::recreateWindow(RECT window_rect, DWORD dw_ex_style, DWORD dw
     // This blocks until mWindowThread processes CreateWindowEx() and calls
     // promise.set_value().
     auto pair = future.get();
+    trace_span.done("OS window created (CreateWindowEx on window thread)"); // <plus> startup trace (research/413) </plus>
     mWindowHandle = pair.first;
     mhDC = pair.second;
 

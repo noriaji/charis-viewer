@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Outfits window, RmlUi version (plus/outfits/outfitsrml.cpp, research/398): the frame and the words. The content is
+  app_settings/plus/rmlui/outfits.rml in a plus_rml_view filling the floater under its 18 px header; the words are the
+  document's "[[name]]". The outfit list of the "appearance" window (XUI, frozen) stays for the edit panel, the gallery and
+  the drag and drop of items from the inventory. reuse_instance="false": a closed window is destroyed.
+-->
+<floater
+ positioning="specified"
+ save_rect="true"
+ save_visibility="false"
+ single_instance="true"
+ reuse_instance="false"
+ can_resize="true"
+ can_minimize="true"
+ can_close="true"
+ legacy_header_height="18"
+ min_width="300"
+ min_height="320"
+ height="498"
+ width="360"
+ layout="topleft"
+ name="plus_outfits"
+ title="OUTFITS">
+    <string name="tab_mine">My outfits</string>
+    <string name="tab_worn">Worn</string>
+    <string name="filter_hint">Filter outfits</string>
+    <string name="opt_expand">Expand all</string>
+    <string name="opt_collapse">Collapse all</string>
+    <string name="opt_fav">Favorites first</string>
+    <string name="opt_folders">Folders</string>
+    <string name="opt_whole">Whole outfit</string>
+    <string name="tip_opt_fav">Show favorite outfits first.</string>
+    <string name="tip_opt_folders">Show the folders of My Outfits as a tree.</string>
+    <string name="tip_opt_whole">While filtering, show every item of an outfit that matches (off: only the items that match).</string>
+    <string name="act_wear">Wear</string>
+    <string name="act_add">Add</string>
+    <string name="act_takeoff">Take off</string>
+    <string name="act_edit">Edit</string>
+    <string name="act_menu">More</string>
+    <string name="worn_takeoff">Take off</string>
+    <string name="worn_edit">Edit</string>
+    <string name="worn_save">Save</string>
+    <string name="worn_saveas">Save as...</string>
+    <string name="rml_unavailable">RmlUi is not used in safe mode.</string>
+    <string name="rml_failed">The page could not be loaded (the log says why). Turning off the setting PlusRmlUiWindows and restarting brings back the old window.</string>
+    <plus_rml_view
+     name="body"
+     document="outfits.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="18"
+     width="360"
+     height="480" />
+</floater>

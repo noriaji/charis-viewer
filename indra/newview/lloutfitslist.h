@@ -27,6 +27,9 @@
 #ifndef LL_LLOUTFITSLIST_H
 #define LL_LLOUTFITSLIST_H
 
+#include <map> // <plus> outfit-lazy </plus>
+#include "plus/outfits/outfitlistlogic.h" // <plus> outfit-lazy: the search's keys and debounce </plus>
+#include <memory> // <plus> outfit-lazy </plus>
 #include <set> // <plus> outfit-hierarchy </plus>
 #include <string> // <plus> outfit-hierarchy </plus>
 #include <vector> // <plus> outfit-hierarchy </plus>
@@ -48,6 +51,13 @@ class LLOutfitListGearMenuBase;
 class LLOutfitListSortMenuBase;
 class LLWearableItemsList;
 class LLListContextMenu;
+// <plus> outfit-lazy
+namespace plus::outfits
+{
+    class ContentLoader;
+    class OpenFolders;
+}
+// </plus>
 
 /**
  * @class LLOutfitTabNameComparator
@@ -345,6 +355,7 @@ public:
     void initComparator();
 
     /*virtual*/ void onOpen(const LLSD& info);
+    /*virtual*/ void draw(); // <plus> outfit-lazy: the loader's once-a-frame work </plus>
 
 
     //virtual void refreshList(const LLUUID& category_id);
@@ -477,7 +488,6 @@ private:
     bool isRowShown(const LLUUID& cat_id) const;
     bool updateRowHierarchy(LLOutfitAccordionCtrlTab* tab, const LLUUID& cat_id);
     void observeSubfolder(const LLUUID& cat_id);
-    void rememberFolderOpen(const LLUUID& cat_id, bool open);
     void dropListSelection(const LLUUID& category_id);
     void dropAllListSelections();
     bool updateAddedFolder(const LLUUID& cat_id, LLViewerInventoryCategory* cat);
@@ -491,16 +501,37 @@ private:
     void setAllFolders(bool open);
     void openAncestorFolders(const LLUUID& cat_id);
     outfits_map_t                   mFolderTabs;   // folder rows, by folder id
-    std::set<LLUUID>                mOpenFolders;  // open folders (kept across toggling the setting)
-    std::set<LLUUID>                mTempOpened;   // opened by the program (openAncestorFolders), not by the user: not saved
-    bool                            mOpenFoldersRestored = false;
-    bool                            mOpenFoldersDirty = false;   // the setting changed, the file is not written yet
-    bool                            mOpenFoldersFlushQueued = false;
+    std::unique_ptr<plus::outfits::OpenFolders> mFolders; // open folders (kept across toggling the setting and a restart)
     mutable LLUUID                  mMyOutfitsId;                // My Outfits, found once
     const LLUUID& getMyOutfitsId() const;
     void restoreOpenFolders();
     void storeOpenFolders();
     void flushOpenFolders();
+    // </plus>
+    // <plus> outfit-lazy (research/398): the contents of an outfit are built from the inventory's data when its tab is
+    // opened (or the filter looks into it) and asked for with one request; nothing is asked for a closed outfit.
+    void onOutfitToggled(const LLUUID& cat_id, bool open);
+    void rebuildOutfit(const LLUUID& cat_id, const LLInventoryModel::item_array_t& items);
+    void releaseOutfit(const LLUUID& cat_id);
+    void fetchedOutfit(const LLUUID& cat_id);
+    // The search decides from the data (names of outfits and of the items inside), after the typing has stopped; widgets
+    // exist only for the outfits that match (the first kMaxSearchResults) and for the open ones.
+    void applyFilterNow();
+    void updateMatches(bool applied = false);   // applied: the filter was just applied (everything is shown again)
+    void noteSearchKeys(const LLUUID& cat_id, const LLOutfitAccordionCtrlTab* tab, const LLInventoryModel::item_array_t& items);
+    void applyShownToTab(const LLUUID& cat_id, LLOutfitAccordionCtrlTab* tab, bool shown, bool tell_selection = true);
+    std::map<LLUUID, plus::outfits::SearchKeys> mSearchKeys;   // while a filter is applied: every outfit's folded names
+    std::set<LLUUID>                mMatchDirty;    // outfits whose match is worked out again (once a frame)
+    std::set<LLUUID>                mMatched;       // the outfits that match the applied filter
+    std::set<LLUUID>                mShown;         // the first kMaxSearchResults of them (their tabs are visible)
+    std::string                     mAppliedFilter; // the filter the tabs show (the typed one is applied after a pause)
+    std::string                     mFilterKey;     // the applied filter, folded to one case
+    std::size_t                     mSearchMore = 0; // matches that are not shown
+    bool                            mSearchMoreTold = false;   // "and N more" was told for this filter text
+    std::size_t                     mSearchUpdates = 0;   // updates of the matches by arrivals (counted for the log)
+    plus::outfits::Debounce         mFilterDebounce;
+    std::unique_ptr<plus::outfits::ContentLoader> mLoader;
+    bool                            mExpandingAll = false;  // "expand all": the requests of the outfits it opens wait in the pool
     // </plus>
 
     // IDs of original items which are worn and linked in COF.

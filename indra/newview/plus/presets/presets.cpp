@@ -266,6 +266,13 @@ namespace
         "RenderDepthOfField", "RenderTonemapType", "RenderTonemapMix", "RenderExposure",
     };
 
+    // research/432: once set by the quality levels (featuretable.txt), the viewer's weather now: a graphics preset
+    // saved before still holds them, and its load leaves the user's (UserSettingsKept).
+    constexpr const char* LEFT_THE_LEVELS[] =
+    {
+        "PlusSnowAccumulate", "PlusRainWetAll", "PlusRainEaves",
+    };
+
     // What the move to the levels leaves as it was (research/183 section 3.3: the draw distance,
     // the avatar limits): the level sets them too.
     constexpr const char* KEPT_BY_MIGRATION[] =
@@ -1431,6 +1438,41 @@ namespace plus::presets
                 names.push_back(name);
             }
         }
+    }
+
+    UserSettingsKept::UserSettingsKept(bool graphics_preset)
+    {
+        if (!graphics_preset)
+        {
+            return;
+        }
+        for (const char* name : LEFT_THE_LEVELS)
+        {
+            if (LLControlVariable* control = gSavedSettings.getControl(name).get())
+            {
+                mKept.push_back({ name, control->getValue(), control->getSaveValue() });
+            }
+        }
+    }
+
+    UserSettingsKept::~UserSettingsKept()
+    {
+        putBack();
+    }
+
+    void UserSettingsKept::putBack()
+    {
+        for (const Kept& kept : mKept)
+        {
+            LLControlVariable* control = gSavedSettings.getControl(kept.name).get();
+            if (!control || (llsd_equals(control->getValue(), kept.value) && llsd_equals(control->getSaveValue(), kept.saved)))
+            {
+                continue;   // the preset does not hold it, or holds the same
+            }
+            plus::photomode::putBackSetting(kept.name, kept.value, kept.saved);
+            LL_INFOS("Plus") << "Graphics preset: " << kept.name << " left as the user had it (research/432: no longer a quality level's)" << LL_ENDL;
+        }
+        mKept.clear();
     }
 
     void recheckActivePresetName()

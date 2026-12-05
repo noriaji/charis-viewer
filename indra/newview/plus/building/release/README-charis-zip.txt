@@ -72,8 +72,22 @@ release build (charis-build.sh, profiler off), checked ${checked}
 - Whisper・翻訳・モーションのモデルは、この zip に入っていません。それぞれの窓のボタンで取得するか、
   %APPDATA%\CharisViewer\subtitle（字幕と翻訳）、%APPDATA%\CharisViewer\subtitle\motion（モーション。約 758 MB）に手で置きます。
 
+■ ブラウザと音楽・動画の部品（メディア部品）
+- 内蔵ブラウザ（検索・マーケットなど）と、パーセルの音楽・動画の再生に使う部品は、この zip に入っていません
+  （zip を小さくするためです）。使うには「メディア部品」を取得します（ブラウザ用 約 147 MB、音楽・動画用 約 42 MB。
+  どちらか片方だけも選べます）。
+- 既定（尋ねる）では、起動時にネットワークで確かめることはしません。取得は、同意した時（案内の帯・窓の［導入する］・設定画面の［取得］）か、
+  尋ねずに取得する設定を選んだ時（その時は、無い部品を起動後に取得します）だけです（github.com から。内容は viewer に固定した SHA-256 で確かめます）。尋ね方は［環境設定］→［セットアップ］→［メディア部品］で変えられ、いつでも取得・削除できます。
+- 部品は %LOCALAPPDATA%\CharisViewer\media-pack に置かれます。更新しても、zip のフォルダを消しても残ります。
+  使わなくなったら、［メディア部品］の［削除］か、そのフォルダを手で消してください。
+- 外へ接続したくない PC・社内の PC では、noriaji/charis-models の Releases（media-<番号>）にある「charis-media-…」の zip 2 つを別の PC で取り、［メディア部品］の
+  ［ファイルから導入…］で選びます（同じ確認を通ります）。
+- 部品が無くても、ほかの機能は全部使えます。ブラウザの窓は、標準のブラウザで開くこともできます。
+- 起動に使う slplugin.exe と、部品のライセンス文（licenses フォルダ）はこの zip に入っています。
+
 ■ アンインストール
 - 展開したフォルダを、フォルダごと削除してください。
+- メディア部品（上）も消す時は、%LOCALAPPDATA%\CharisViewer\media-pack も削除してください。
 - 設定も消すときは、上の「設定の場所」のフォルダも削除してください（インストーラー版も入れている時は、
   そちらの設定も消えます）。
 
@@ -162,8 +176,24 @@ inside the viewer, use the installer, Setup.exe, instead).
   its window, or put them by hand in %APPDATA%\CharisViewer\subtitle (subtitles and
   translation) and %APPDATA%\CharisViewer\subtitle\motion (motion, about 758 MB).
 
+* Browser and media (music, video) parts
+- The built-in browser (search, the marketplace ...) and the parts that play parcel music and
+  video are not in this zip (to keep the zip small). To use them, get the "media parts"
+  (browser: about 147 MB, music and video: about 42 MB; you can take one of the two).
+- With the default (ask) the viewer does not check the network for them at start. They are fetched only when you agree (the notice band,
+  "Install" in a window, or "Get" in Media parts) or when you chose to get them without asking (then a missing part is fetched after the start; from github.com; the
+  content is checked against a SHA-256 fixed in the viewer). How it asks is set in Preferences > Setup >
+  Media parts; you can get or delete them at any time.
+- They are kept in %LOCALAPPDATA%\CharisViewer\media-pack: updating, or deleting the zip's folder,
+  leaves them. To remove them, use "Delete" in Media parts or delete that folder.
+- On a PC that must not connect out, take the two charis-media-... zips of the release media-<number> in noriaji/charis-models (GitHub Releases) on another
+  PC and choose them with "Install from file..." in Media parts (the same checks are made).
+- Everything else works without them; browser windows can also open the page in your default browser.
+- slplugin.exe (the launcher) and the parts' license texts (the licenses folder) are in this zip.
+
 * Uninstalling
 - Delete the unpacked folder.
+- To remove the media parts too (above), also delete %LOCALAPPDATA%\CharisViewer\media-pack.
 - To remove the settings too, also delete the folders under "Where settings are kept" (if the
   installer's copy is on this PC too, its settings go with them).
 

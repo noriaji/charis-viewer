@@ -52,6 +52,11 @@
 #include "llstartup.h" // <plus> outfit-hierarchy </plus>
 #include "llcallbacklist.h" // <plus> outfit-hierarchy </plus>
 #include "plus/plus.h" // <plus> outfit-hierarchy </plus>
+#include "plus/outfits/outfitactions.h" // <plus> outfit-lazy </plus>
+#include "plus/outfits/outfitcontents.h" // <plus> outfit-lazy </plus>
+#include "plus/outfits/outfitfolders.h" // <plus> outfit-hierarchy, outfit-lazy </plus>
+#include "plus/outfits/outfitlistlogic.h" // <plus> outfit-hierarchy </plus>
+#include "plus/invthumbtip/invthumbtip.h" // <plus> invthumbtip </plus>
 #include "llviewermenu.h"
 #include "llvoavatar.h"
 #include "llvoavatarself.h"
@@ -74,37 +79,19 @@ static bool compare_outfit_tabs(const LLAccordionCtrlTab* tab1, const LLAccordio
     const LLOutfitAccordionCtrlTab* taba = static_cast<const LLOutfitAccordionCtrlTab*>(tab1);
     const LLOutfitAccordionCtrlTab* tabb = static_cast<const LLOutfitAccordionCtrlTab*>(tab2);
 
-    // A row without a path (flat view) counts as a path of its own title
-    const bool flat_a = taba->getSortPath().empty();
-    const bool flat_b = tabb->getSortPath().empty();
-    const size_t size_a = flat_a ? 1 : taba->getSortPath().size();
-    const size_t size_b = flat_b ? 1 : tabb->getSortPath().size();
-    const size_t common = llmin(size_a, size_b);
-
-    for (size_t i = 0; i < common; ++i)
+    // The order itself is plus::outfits::rowLess (the RmlUi window orders its rows with it too)
+    const std::string title_a = taba->getTitle();
+    const std::string title_b = tabb->getTitle();
+    const LLUUID id_a = taba->getFolderID();
+    const LLUUID id_b = tabb->getFolderID();
+    plus::outfits::RowView<LLUUID> a{ &taba->getSortPath(), &taba->getSortIds(), &title_a, &id_a,
+                                      taba->getFavorite(), taba->isFolderRow() };
+    plus::outfits::RowView<LLUUID> b{ &tabb->getSortPath(), &tabb->getSortIds(), &title_b, &id_b,
+                                      tabb->getFavorite(), tabb->isFolderRow() };
+    return plus::outfits::rowLess(a, b, fav_first, [](const std::string& x, const std::string& y)
     {
-        const bool last_a = (i + 1 == size_a);
-        const bool last_b = (i + 1 == size_b);
-        const S32 rank_a = (fav_first && last_a && !taba->isFolderRow() && taba->getFavorite()) ? 0 : 1;
-        const S32 rank_b = (fav_first && last_b && !tabb->isFolderRow() && tabb->getFavorite()) ? 0 : 1;
-        if (rank_a != rank_b)
-        {
-            return rank_a < rank_b;
-        }
-        const S32 c = LLStringUtil::compareDict(flat_a ? taba->getTitle() : taba->getSortPath()[i],
-                                                flat_b ? tabb->getTitle() : tabb->getSortPath()[i]);
-        if (c != 0)
-        {
-            return c < 0;
-        }
-        const LLUUID& id_a = flat_a ? taba->getFolderID() : taba->getSortIds()[i];
-        const LLUUID& id_b = flat_b ? tabb->getFolderID() : tabb->getSortIds()[i];
-        if (id_a != id_b)
-        {
-            return id_a < id_b;
-        }
-    }
-    return size_a < size_b;
+        return LLStringUtil::compareDict(x, y);
+    });
 }
 // </plus>
 
@@ -164,6 +151,14 @@ LLOutfitsList::LLOutfitsList()
     ,   mItemSelected(false)
     ,   mSortMenu(nullptr)
 {
+    // <plus> outfit-lazy
+    mFolders = std::make_unique<plus::outfits::OpenFolders>();
+    plus::outfits::ContentLoader::Owner owner;
+    owner.rebuild = [this](const LLUUID& id, const LLInventoryModel::item_array_t& items) { rebuildOutfit(id, items); };
+    owner.release = [this](const LLUUID& id) { releaseOutfit(id); };
+    owner.fetched = [this](const LLUUID& id) { fetchedOutfit(id); };
+    mLoader = std::make_unique<plus::outfits::ContentLoader>(std::move(owner));
+    // </plus>
     // <plus> outfit-hierarchy
     LLControlVariable* show_folders_ctrl = gSavedSettings.getControl("OutfitListShowFolders");
     if (show_folders_ctrl)
@@ -185,8 +180,290 @@ LLOutfitsList::~LLOutfitsList()
     mSavedSettingInvFavColor.disconnect();
     mShowFoldersConnection.disconnect(); // <plus> outfit-hierarchy </plus>
     flushOpenFolders(); // <plus> outfit-hierarchy </plus>
+    mLoader.reset(); // <plus> outfit-lazy: before the tabs it points at go </plus>
     mGearMenuConnection.disconnect();
 }
+
+// <plus> outfit-lazy
+// Once a frame: the loader builds again the outfits the inventory changed and sends the requests that wait
+void LLOutfitsList::draw()
+{
+    if (mLoader)
+    {
+        mLoader->pump();
+    }
+    // a typed filter is applied when the typing has stopped; the matches of the outfits that changed are worked out once a frame
+    if (mFilterDebounce.due(LLTimer::getTotalSeconds()))
+    {
+        applyFilterNow();
+    }
+    if (!mFilterDebounce.pending())
+    {
+        updateMatches();
+    }
+    LLOutfitListBase::draw();
+}
+
+// The tab is opened or closed (by the user, "expand/collapse all" or restoring the tab's state after a filter)
+void LLOutfitsList::onOutfitToggled(const LLUUID& cat_id, bool open)
+{
+    mLoader->setOpen(cat_id, open, mExpandingAll ? plus::outfits::OpenBy::Batch : plus::outfits::OpenBy::User);
+}
+
+// The outfit's items from the inventory's data (every time something changed in an open or searched outfit)
+void LLOutfitsList::rebuildOutfit(const LLUUID& cat_id, const LLInventoryModel::item_array_t& items)
+{
+    outfits_map_t::iterator it = mOutfitsMap.find(cat_id);
+    if (it == mOutfitsMap.end() || !it->second)
+    {
+        return;
+    }
+    LLOutfitAccordionCtrlTab* tab = it->second;
+    LLWearableItemsList* list = dynamic_cast<LLWearableItemsList*>(tab->getAccordionView());
+    if (!list)
+    {
+        return;
+    }
+    if (mLoader->searching())
+    {
+        noteSearchKeys(cat_id, tab, items);     // the match is decided from the data alone
+    }
+    // widgets only for an outfit that is open or that the search shows
+    if (!mLoader->isOpen(cat_id) && mShown.count(cat_id) == 0)
+    {
+        if (list->size() > 0)
+        {
+            releaseOutfit(cat_id);
+        }
+        return;
+    }
+    // "Loading" is shown only while a request is out; "empty" only when everything is there and nothing is in it; an
+    // outfit whose request has not gone out yet (queued) shows nothing
+    const char* text = "";
+    switch (mLoader->contentView(cat_id))
+    {
+    case plus::outfits::View::Loading:
+        text = "LoadingData";
+        break;
+    case plus::outfits::View::Empty:
+        text = "EmptyOutfitText";
+        break;
+    case plus::outfits::View::Failed:
+        text = "PlusOutfitContentsFailed";
+        break;
+    default:
+        break;
+    }
+    list->setNoItemsCommentText(*text ? LLTrans::getString(text) : std::string());
+    list->setForceRefresh(true); // a closed tab's list is not in the visible chain (the search shows those)
+    list->refreshList(items);
+}
+
+// The folded names of the outfit and of what is inside it: the match is decided from these
+void LLOutfitsList::noteSearchKeys(const LLUUID& cat_id, const LLOutfitAccordionCtrlTab* tab,
+                                   const LLInventoryModel::item_array_t& items)
+{
+    plus::outfits::SearchKeys keys;
+    keys.name = tab->getTitle();
+    LLStringUtil::toUpper(keys.name);
+    keys.items.reserve(items.size());
+    for (const LLPointer<LLViewerInventoryItem>& item : items)
+    {
+        if (item.notNull())
+        {
+            keys.items.push_back(item->getName());
+            LLStringUtil::toUpper(keys.items.back());
+        }
+    }
+    mSearchKeys[cat_id] = std::move(keys);
+    mMatchDirty.insert(cat_id);
+}
+
+// The tab of an outfit that matches is shown (the name highlighted), the others are hidden
+void LLOutfitsList::applyShownToTab(const LLUUID& cat_id, LLOutfitAccordionCtrlTab* tab, bool shown, bool tell_selection)
+{
+    if (!tab)
+    {
+        return;
+    }
+    if (shown)
+    {
+        std::string name = tab->getTitle();
+        LLStringUtil::toUpper(name);
+        if (name.find(mFilterKey) != std::string::npos)
+        {
+            tab->setTitle(tab->getTitle(), mFilterKey);
+        }
+        else
+        {
+            tab->setTitle(tab->getTitle());
+        }
+        tab->setVisible(true);
+        if (tell_selection)
+        {
+            restoreOutfitSelection(tab, cat_id);
+        }
+    }
+    else
+    {
+        tab->setVisible(false);
+        tab->setTitle(tab->getTitle());
+        deselectOutfit(cat_id);
+    }
+}
+
+// The matches of the outfits that changed, again; the first kMaxSearchResults matches are shown (their widgets built),
+// the others are counted. Nothing is done when the set of matches stays what it was.
+void LLOutfitsList::updateMatches(bool applied)
+{
+    if (mMatchDirty.empty())
+    {
+        return;
+    }
+    if (mFilterKey.empty())
+    {
+        mMatchDirty.clear();
+        return;
+    }
+    const double started = LLTimer::getTotalSeconds();
+    bool changed = false;
+    for (const LLUUID& id : mMatchDirty)
+    {
+        outfits_map_t::const_iterator tab_it = mOutfitsMap.find(id);
+        if (tab_it == mOutfitsMap.end() || !tab_it->second)
+        {
+            changed |= mMatched.erase(id) > 0;
+            continue;
+        }
+        bool matches = false;
+        std::map<LLUUID, plus::outfits::SearchKeys>::const_iterator keys = mSearchKeys.find(id);
+        if (keys != mSearchKeys.end())
+        {
+            matches = keys->second.matches(mFilterKey);
+        }
+        else    // not built yet: the name alone
+        {
+            std::string name = tab_it->second->getTitle();
+            LLStringUtil::toUpper(name);
+            matches = name.find(mFilterKey) != std::string::npos;
+        }
+        changed |= matches ? mMatched.insert(id).second : mMatched.erase(id) > 0;
+    }
+    mMatchDirty.clear();
+    if (!changed && !applied)
+    {
+        return;
+    }
+
+    std::vector<std::pair<std::string, LLUUID>> matched;
+    matched.reserve(mMatched.size());
+    for (const LLUUID& id : mMatched)
+    {
+        std::map<LLUUID, plus::outfits::SearchKeys>::const_iterator keys = mSearchKeys.find(id);
+        if (keys != mSearchKeys.end())
+        {
+            matched.emplace_back(keys->second.name, id);
+        }
+        else    // no keys yet: the title, folded the same way (the RmlUi window orders by its entry key)
+        {
+            outfits_map_t::const_iterator tab_it = mOutfitsMap.find(id);
+            std::string name = tab_it != mOutfitsMap.end() && tab_it->second ? tab_it->second->getTitle() : std::string();
+            LLStringUtil::toUpper(name);
+            matched.emplace_back(std::move(name), id);
+        }
+    }
+    plus::outfits::SearchResult<LLUUID> result = plus::outfits::pickShown(std::move(matched), plus::outfits::kMaxSearchResults);
+    const std::set<LLUUID> new_shown(result.shown.begin(), result.shown.end());
+    const plus::outfits::ShownDiff<LLUUID> diff = plus::outfits::diffShown(mShown, new_shown);
+    const std::vector<LLUUID>& to_hide = diff.hide;
+    const std::vector<LLUUID>& to_show = diff.show;
+    mShown = new_shown;
+    mSearchMore = result.more;
+    // an outfit shown by the last filter and by this one keeps its widgets (only its highlight is set again; an update
+    // by arrivals does not change the text, so it leaves the tabs that stay as they are)
+    const plus::outfits::UpdateWork work = plus::outfits::updateWork(applied);
+    if (work.rehighlightKept)
+    {
+        for (const LLUUID& id : diff.keep)
+        {
+            outfits_map_t::const_iterator tab_it = mOutfitsMap.find(id);
+            if (tab_it != mOutfitsMap.end() && tab_it->second)
+            {
+                applyShownToTab(id, tab_it->second, true);
+            }
+        }
+    }
+    // (changing the tab of an outfit builds or drops its widgets: the shown set must already be the new one)
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const bool show = (pass == 1);
+        for (const LLUUID& id : (show ? to_show : to_hide))
+        {
+            outfits_map_t::const_iterator tab_it = mOutfitsMap.find(id);
+            if (tab_it == mOutfitsMap.end() || !tab_it->second)
+            {
+                continue;
+            }
+            applyShownToTab(id, tab_it->second, show);
+            mLoader->rebuildNow(id);
+        }
+    }
+    if (work.arrange)       // (applyFilterNow does it once after an apply)
+    {
+        applyFolderVisibility();
+        mAccordion->arrange();
+    }
+    // "and N more": once while the filter text stays (also when the arrivals take the count past the limit)
+    if (plus::outfits::tellSearchMore(mSearchMoreTold, mSearchMore))
+    {
+        mSearchMoreTold = true;
+        LLStringUtil::format_map_t more;
+        more["[COUNT]"] = std::to_string(mSearchMore);
+        LLSD args;
+        args["MESSAGE"] = LLTrans::getString("PlusOutfitsSearchMore", more);
+        LLNotificationsUtil::add("SystemMessageTip", args);
+    }
+    // One line each time the filter is applied; the updates that arrivals make are only counted (and told every 20th)
+    ++mSearchUpdates;
+    if (applied || mSearchUpdates % 20 == 0)
+    {
+        LL_INFOS("PlusOutfits") << "outfit search (" << mAppliedFilter.size() << " chars): " << mMatched.size()
+                                << " matches (" << mShown.size() << " shown, " << mSearchMore << " more), "
+                                << to_show.size() << " built, " << mOutfitsMap.size() << " outfits, "
+                                << mLoader->requestCount() << " requests so far, " << mSearchUpdates
+                                << " updates, " << (LLTimer::getTotalSeconds() - started) * 1000.0 << " ms"
+                                << (applied ? " (applied)" : " (arrivals)") << LL_ENDL;
+    }
+}
+
+// An outfit's data became all there (open or not; typically a closed outfit asked by a selection): its buttons and menu
+// can be worked out now
+void LLOutfitsList::fetchedOutfit(const LLUUID& cat_id)
+{
+    outfits_map_t::iterator it = mOutfitsMap.find(cat_id);
+    if (it != mOutfitsMap.end() && it->second)
+    {
+        restoreOutfitSelection(it->second, cat_id);     // tells the selection again when this is the selected tab
+    }
+}
+
+// Nothing wants the outfit's contents any more (the tab was closed, the filter ended, the outfit is gone)
+void LLOutfitsList::releaseOutfit(const LLUUID& cat_id)
+{
+    outfits_map_t::iterator it = mOutfitsMap.find(cat_id);
+    if (it == mOutfitsMap.end() || !it->second)
+    {
+        return;
+    }
+    LLWearableItemsList* list = dynamic_cast<LLWearableItemsList*>(it->second->getAccordionView());
+    if (list)
+    {
+        list->setNoItemsCommentText(std::string());
+        list->setForceRefresh(true);
+        list->refreshList(LLInventoryModel::item_array_t());
+    }
+}
+// </plus>
 
 bool LLOutfitsList::postBuild()
 {
@@ -270,17 +547,10 @@ void LLOutfitsList::updateAddedCategory(LLUUID cat_id)
     tab->setDisplayChildren(false);
     mAccordion->addCollapsibleCtrl(tab);
 
-    // Start observing the new outfit category.
+    // <plus> outfit-lazy: no observer and no request for each outfit: the contents are built when the tab is opened
     LLWearableItemsList* list = tab->getChild<LLWearableItemsList>("wearable_items_list");
-    if (!mCategoriesObserver->addCategory(cat_id, boost::bind(&LLWearableItemsList::updateList, list, cat_id)))
-    {
-        // Remove accordion tab if category could not be added to observer.
-        mAccordion->removeCollapsibleCtrl(tab);
-
-        // kill removed tab
-        tab->die();
-        return;
-    }
+    mLoader->track(cat_id);
+    // </plus>
 
     // Map the new tab with outfit category UUID.
     mOutfitsMap.insert(LLOutfitsList::outfits_map_value_t(cat_id, tab));
@@ -295,6 +565,12 @@ void LLOutfitsList::updateAddedCategory(LLUUID cat_id)
         }
     }
     // </plus>
+    // <plus> outfit-lazy: while a filter is applied a new tab shows only when it matches (decided from its data)
+    if (!mFilterKey.empty())
+    {
+        tab->setVisible(false);
+    }
+    // </plus>
 
     tab->setRightMouseDownCallback(boost::bind(&LLOutfitListBase::outfitRightClickCallBack, this,
         _1, _2, _3, cat_id));
@@ -304,6 +580,13 @@ void LLOutfitsList::updateAddedCategory(LLUUID cat_id)
 
     // Setting callback to reset items selection inside outfit on accordion collapsing and expanding (EXT-7875)
     tab->setDropDownStateChangedCallback(boost::bind(&LLOutfitsList::resetItemSelection, this, list, cat_id));
+
+    // <plus> outfit-lazy: opening builds the contents (and asks for them if they are not there), closing drops them
+    tab->setDropDownStateChangedCallback([this, cat_id](LLUICtrl*, const LLSD& open)
+    {
+        onOutfitToggled(cat_id, open.asBoolean());
+    });
+    // </plus>
 
     // Depending on settings, force showing list items that don't match current filter(EXT-7158)
     static LLCachedControl<bool> list_filter(gSavedSettings, "OutfitListFilterFullList");
@@ -320,29 +603,9 @@ void LLOutfitsList::updateAddedCategory(LLUUID cat_id)
 
     list->setRightMouseDownCallback(boost::bind(&LLOutfitsList::onWearableItemsListRightClick, this, _1, _2, _3));
 
-    if (AISAPI::isAvailable() && LLInventoryModelBackgroundFetch::instance().folderFetchActive())
-    {
-        // For reliability just fetch it whole, linked items included
-        // Todo: list is not warrantied to exist once callback arrives
-        // Fix it!
-        LLInventoryModelBackgroundFetch::instance().fetchFolderAndLinks(cat_id, [cat_id, list]
-        {
-            if (list)
-            {
-                list->updateList(cat_id);
-                list->setForceRefresh(true);
-            }
-        });
-    }
-    else
-    {
-        // Fetch the new outfit contents.
-        cat->fetch();
-        // Refresh the list of outfit items after fetch().
-        // Further list updates will be triggered by the category observer.
-        list->updateList(cat_id);
-        list->setForceRefresh(true);
-    }
+    // <plus> outfit-lazy: the fetch of the new outfit's contents (two routes, one of them by a pointer to the list) is
+    // gone: ContentLoader asks once, when the tab is opened or the filter looks into it
+    // </plus>
 
     // If filter is currently applied we store the initial tab state.
     if (!getFilterSubString().empty())
@@ -367,8 +630,7 @@ void LLOutfitsList::updateRemovedCategory(LLUUID cat_id)
         LLOutfitAccordionCtrlTab* row = folder_iter->second;
         mCategoriesObserver->removeCategory(cat_id);
         mFolderTabs.erase(folder_iter);
-        mOpenFolders.erase(cat_id);
-        mTempOpened.erase(cat_id);
+        mFolders->forget(cat_id); // outfit-lazy: was mOpenFolders / mTempOpened (inside this outfit-hierarchy block)
         if (row)
         {
             mAccordion->removeCollapsibleCtrl(row);
@@ -386,7 +648,13 @@ void LLOutfitsList::updateRemovedCategory(LLUUID cat_id)
 
         // An outfit is removed from the list. Do the following:
         // 1. Remove outfit category from observer to stop monitoring its changes.
-        mCategoriesObserver->removeCategory(outfit_id);
+        mLoader->forget(outfit_id); // <plus> outfit-lazy: the loader's stop monitoring (was mCategoriesObserver->removeCategory), it drops the contents too </plus>
+        // <plus> outfit-lazy: the search's data of the outfit
+        mSearchKeys.erase(outfit_id);
+        mMatchDirty.erase(outfit_id);
+        mMatched.erase(outfit_id);
+        mShown.erase(outfit_id);
+        // </plus>
 
         // 2. Remove the outfit from selection.
         deselectOutfit(outfit_id);
@@ -565,6 +833,7 @@ void LLOutfitsList::onCollapseAllFolders()
 void LLOutfitsList::onExpandAllFolders()
 {
     setAllFolders(true); // <plus> outfit-hierarchy </plus>
+    mExpandingAll = true; // <plus> outfit-lazy: the requests of all these outfits wait their turn in the pool </plus>
     for (outfits_map_t::iterator iter = mOutfitsMap.begin();
             iter != mOutfitsMap.end();
             ++iter)
@@ -575,6 +844,7 @@ void LLOutfitsList::onExpandAllFolders()
             tab->changeOpenClose(false);
         }
     }
+    mExpandingAll = false; // <plus> outfit-lazy </plus>
 }
 
 bool LLOutfitsList::hasItemSelected()
@@ -609,9 +879,31 @@ void LLOutfitsList::updateChangedCategoryName(LLViewerInventoryCategory *cat, st
         LLOutfitAccordionCtrlTab* tab = outfits_iter->second;
         if (tab)
         {
+            const bool renamed = tab->getTitle() != name; // <plus> outfit-lazy </plus>
             tab->setName(name);
             tab->setTitle(name);
             tab->setFavorite(cat->getIsFavorite());
+            // <plus> outfit-lazy: while a filter is applied the search's name of the outfit follows its title, and the
+            // highlight that setTitle() dropped is set again (the selection is told only when the name changed: this is
+            // called for every change of the folder)
+            if (!mFilterKey.empty())
+            {
+                if (renamed)
+                {
+                    std::map<LLUUID, plus::outfits::SearchKeys>::iterator keys = mSearchKeys.find(cat->getUUID());
+                    if (keys != mSearchKeys.end())
+                    {
+                        keys->second.name = name;
+                        LLStringUtil::toUpper(keys->second.name);
+                    }
+                    mMatchDirty.insert(cat->getUUID());
+                }
+                if (mShown.count(cat->getUUID()) > 0)
+                {
+                    applyShownToTab(cat->getUUID(), tab, true, renamed);
+                }
+            }
+            // </plus>
         }
     }
 }
@@ -641,6 +933,7 @@ void LLOutfitsList::resetItemSelection(LLWearableItemsList* list, const LLUUID& 
 
 void LLOutfitsList::onChangeOutfitSelection(LLWearableItemsList* list, const LLUUID& category_id)
 {
+    mLoader->fetchOnly(category_id); // <plus> outfit-lazy: "wear" and the menu look at the data of a selected outfit that is not open </plus>
     MASK mask = gKeyboard->currentMask(true);
 
     // Reset selection in all previously selected tabs except for the current
@@ -686,32 +979,61 @@ void LLOutfitsList::restoreOutfitSelection(LLOutfitAccordionCtrlTab* tab, const 
 
 void LLOutfitsList::onRefreshComplete(LLUICtrl* ctrl, LLOutfitAccordionCtrlTab* tab)
 {
-    if (!ctrl || getFilterSubString().empty())
-        return;
-
-    LLWearableItemsList* list = dynamic_cast<LLWearableItemsList*>(tab->getAccordionView());
-    if (list != ctrl)
-    {
-        llassert(false);
-        LL_WARNS() << "LLOutfitsList::onRefreshComplete: ctrl does not match tab's list!" << LL_ENDL;
-        return;
-    }
-    if (tab->getFilterGeneration() != getFilterGeneration())
-    {
-        applyFilterToTab(tab->getFolderID(), tab, getFilterSubString());
-    }
+    // <plus> outfit-lazy: nothing to apply here any more: the match is decided from the inventory's data (updateMatches),
+    // not from the rows of the list, so a list that is refreshed late cannot hide a tab that matches
+    (void)ctrl;
+    (void)tab;
+    // </plus>
 }
 
 // virtual
 void LLOutfitsList::onFilterSubStringChanged(const std::string& new_string, const std::string& old_string)
 {
-    mAccordion->setFilterSubString(new_string);
-
-    outfits_map_t::iterator iter = mOutfitsMap.begin(), iter_end = mOutfitsMap.end();
-    while (iter != iter_end)
+    (void)old_string; // <plus> outfit-lazy </plus>
+    // <plus> outfit-lazy: a cleared filter is applied at once; a typed one when the typing has stopped (draw())
+    if (new_string.empty())
     {
-        const LLUUID& category_id = iter->first;
-        LLOutfitAccordionCtrlTab* tab = iter++->second;
+        applyFilterNow();
+        return;
+    }
+    mFilterDebounce.touch(LLTimer::getTotalSeconds());
+    // </plus>
+}
+
+// <plus> outfit-lazy: the body of the old onFilterSubStringChanged, run after the typing paused
+void LLOutfitsList::applyFilterNow()
+{
+    mFilterDebounce.clear();
+    const std::string new_string = getFilterSubString();
+    const std::string old_string = mAppliedFilter;
+    if (new_string == old_string)
+    {
+        return;
+    }
+    mAppliedFilter = new_string;
+    mFilterKey = new_string;
+    LLStringUtil::toUpper(mFilterKey);
+
+    mAccordion->setFilterSubString(new_string);
+    mMatched.clear();
+    mMatchDirty.clear();
+    mSearchMore = 0;
+    mSearchMoreTold = false;    // a new filter text may tell "and N more" again
+    if (new_string.empty())
+    {
+        mShown.clear();     // (otherwise the tabs shown by the last filter are kept: the new matches are compared with them)
+    }
+    // while a filter is applied every outfit's contents are looked into (names kept, rows only for the matches)
+    mLoader->setSearch(!new_string.empty());
+    if (new_string.empty())
+    {
+        mSearchKeys.clear();
+    }
+
+    for (outfits_map_t::value_type& outfit : mOutfitsMap)
+    {
+        const LLUUID& category_id = outfit.first;
+        LLOutfitAccordionCtrlTab* tab = outfit.second;
         if (!tab) continue;
 
         LLWearableItemsList* list = dynamic_cast<LLWearableItemsList*>(tab->getAccordionView());
@@ -728,7 +1050,12 @@ void LLOutfitsList::onFilterSubStringChanged(const std::string& new_string, cons
 
         if (!new_string.empty())
         {
-            applyFilterToTab(category_id, tab, new_string);
+            if (old_string.empty())
+            {
+                tab->setVisible(false);     // the first filter: shown by updateMatches() when the outfit matches
+                tab->setTitle(tab->getTitle());
+            }
+            mMatchDirty.insert(category_id);
         }
         else
         {
@@ -744,54 +1071,25 @@ void LLOutfitsList::onFilterSubStringChanged(const std::string& new_string, cons
             restoreOutfitSelection(tab, category_id);
         }
     }
+    updateMatches(true);
 
-    // <plus> outfit-hierarchy: with a filter the list is flat (the filter decides what is shown);
+    // outfit-hierarchy: with a filter the list is flat (the filter decides what is shown);
     // without one the folders decide. The arrange below covers a change.
     applyFolderVisibility();
-    // </plus>
 
     mAccordion->arrange();
 }
+// </plus>
 
 void LLOutfitsList::applyFilterToTab(
     const LLUUID&       category_id,
     LLOutfitAccordionCtrlTab* tab,
     const std::string&  filter_substring)
 {
-    LL_PROFILE_ZONE_SCOPED;
-    if (!tab) return;
-    LLWearableItemsList* list = dynamic_cast<LLWearableItemsList*>(tab->getAccordionView());
-    if (!list) return;
-
-    std::string title = tab->getTitle();
-    LLStringUtil::toUpper(title);
-
-    std::string cur_filter = filter_substring;
-    LLStringUtil::toUpper(cur_filter);
-
-    tab->setTitle(tab->getTitle(), cur_filter);
-    tab->setFilterGeneration(getFilterGeneration());
-
-    if (std::string::npos == title.find(cur_filter))
-    {
-        // Hide tab if its title doesn't pass filter
-        // and it has no matched items
-        tab->setVisible(list->hasMatchedItems());
-
-        // Remove title highlighting because it might
-        // have been previously highlighted by less restrictive filter
-        tab->setTitle(tab->getTitle());
-
-        // Remove the tab from selection.
-        deselectOutfit(category_id);
-    }
-    else
-    {
-        // We got a match
-        tab->setVisible(true);
-        // Try restoring the tab selection.
-        restoreOutfitSelection(tab, category_id);
-    }
+    // <plus> outfit-lazy: shown or hidden by the data's match (updateMatches), not by the list's rows
+    (void)filter_substring;
+    applyShownToTab(category_id, tab, mShown.count(category_id) > 0);
+    // </plus>
 }
 
 bool LLOutfitsList::canWearSelected()
@@ -981,13 +1279,6 @@ void LLOutfitsList::onChangeSortOrder(const LLSD& userdata)
 
         initComparator();
     }
-    // <plus> outfit-hierarchy
-    else if (sort_data == "show_folders")
-    {
-        // onShowFoldersChanged() follows the setting
-        gSavedSettings.setBOOL("OutfitListShowFolders", !gSavedSettings.getBOOL("OutfitListShowFolders"));
-    }
-    // </plus>
     else if (sort_data == "show_entire_outfit")
     {
         bool new_val = !gSavedSettings.getBOOL("OutfitListFilterFullList");
@@ -1115,35 +1406,7 @@ void LLOutfitListBase::observerCallback(const LLUUID& category_id)
 
 bool LLOutfitListBase::isOutfitFolder(LLViewerInventoryCategory* cat) const
 {
-    if (!cat)
-    {
-        return false;
-    }
-    if (cat->getPreferredType() == LLFolderType::FT_OUTFIT)
-    {
-        return true;
-    }
-    // assumes that folder is somewhere inside MyOutfits
-    if (cat->getPreferredType() == LLFolderType::FT_NONE)
-    {
-        LLViewerInventoryCategory* inv_cat = dynamic_cast<LLViewerInventoryCategory*>(cat);
-        if (inv_cat && inv_cat->getDescendentCount() > 3)
-        {
-            LLInventoryModel::cat_array_t* cats;
-            LLInventoryModel::item_array_t* items;
-            gInventory.getDirectDescendentsOf(inv_cat->getUUID(), cats, items);
-            if (cats->empty() // protection against outfits inside
-                && items->size() > 3) // arbitrary, if doesn't have at least base parts, not an outfit
-            {
-                // For now assume this to be an old style outfit, not a subfolder
-                // but ideally no such 'outfits' should be left in My Outfits
-                // Todo: stop counting FT_NONE as outfits,
-                // convert obvious outfits into FT_OUTFIT
-                return true;
-            }
-        }
-    }
-    return false;
+    return plus::outfits::isOutfitFolder(cat); // <plus> outfit-lazy: one definition, shared with the RmlUi window </plus>
 }
 
 void LLOutfitListBase::refreshList(const LLUUID& category_id)
@@ -1505,38 +1768,22 @@ void LLOutfitContextMenu::renameOutfit(const LLUUID& outfit_cat_id)
     LLAppearanceMgr::instance().renameOutfit(outfit_cat_id);
 }
 
+// <plus> outfit-lazy: the three actions are plus::outfits's (the RmlUi window's menu does the same)
 void LLOutfitContextMenu::onThumbnail(const LLUUID &outfit_cat_id)
 {
-    if (outfit_cat_id.notNull())
-    {
-        LLSD data(outfit_cat_id);
-        LLFloaterReg::showInstance("change_item_thumbnail", data);
-    }
+    plus::outfits::changeThumbnail(outfit_cat_id);
 }
 
 void LLOutfitContextMenu::onFavorite(const LLUUID& outfit_cat_id)
 {
-    if (outfit_cat_id.notNull())
-    {
-        toggle_favorite(outfit_cat_id);
-    }
+    plus::outfits::toggleFavorite(outfit_cat_id);
 }
 
 void LLOutfitContextMenu::onSave(const LLUUID &outfit_cat_id)
 {
-    if (outfit_cat_id.notNull())
-    {
-        LLNotificationsUtil::add("ConfirmOverwriteOutfit", LLSD(), LLSD(),
-            [outfit_cat_id](const LLSD &notif, const LLSD &resp)
-        {
-            S32 opt = LLNotificationsUtil::getSelectedOption(notif, resp);
-            if (opt == 0)
-            {
-                LLAppearanceMgr::getInstance()->onOutfitFolderCreated(outfit_cat_id, true);
-            }
-        });
-    }
+    plus::outfits::saveOverOutfit(outfit_cat_id);
 }
+// </plus>
 
 LLOutfitListGearMenuBase::LLOutfitListGearMenuBase(LLOutfitListBase* olist)
     :   mOutfitList(olist),
@@ -1628,16 +1875,7 @@ void LLOutfitListGearMenuBase::onAdd()
 
 void LLOutfitListGearMenuBase::onSave()
 {
-    const LLUUID &selected_id = getSelectedOutfitID();
-    LLNotificationsUtil::add("ConfirmOverwriteOutfit", LLSD(), LLSD(),
-        [selected_id](const LLSD &notif, const LLSD &resp)
-    {
-        S32 opt = LLNotificationsUtil::getSelectedOption(notif, resp);
-        if (opt == 0)
-        {
-            LLAppearanceMgr::getInstance()->onOutfitFolderCreated(selected_id, true);
-        }
-    });
+    plus::outfits::saveOverOutfit(getSelectedOutfitID()); // <plus> outfit-lazy: shared with the RmlUi window </plus>
 }
 
 void LLOutfitListGearMenuBase::onTakeOff()
@@ -1708,15 +1946,12 @@ bool LLOutfitListGearMenuBase::onVisible(LLSD::String param)
 
 void LLOutfitListGearMenuBase::onThumbnail()
 {
-    const LLUUID& selected_outfit_id = getSelectedOutfitID();
-    LLSD data(selected_outfit_id);
-    LLFloaterReg::showInstance("change_item_thumbnail", data);
+    plus::outfits::changeThumbnail(getSelectedOutfitID()); // <plus> outfit-lazy: shared with the RmlUi window </plus>
 }
 
 void LLOutfitListGearMenuBase::onFavorite()
 {
-    const LLUUID& selected_outfit_id = getSelectedOutfitID();
-    toggle_favorite(selected_outfit_id);
+    plus::outfits::toggleFavorite(getSelectedOutfitID()); // <plus> outfit-lazy: shared with the RmlUi window </plus>
 }
 
 void LLOutfitListGearMenuBase::onChangeSortOrder()
@@ -1776,7 +2011,6 @@ void LLOutfitListSortMenu::onUpdateItemsVisibility()
     mMenu->setItemVisible("expand", true);
     mMenu->setItemVisible("collapse", true);
     mMenu->setItemVisible("sort_favorites_to_top", true);
-    mMenu->setItemVisible("show_folders", true); // <plus> outfit-hierarchy </plus>
     mMenu->setItemVisible("show_entire_outfit_in_search", true);
 }
 
@@ -1787,12 +2021,6 @@ bool LLOutfitListSortMenu::onEnable(LLSD::String param)
         static LLCachedControl<S32> sort_order(gSavedSettings, "OutfitListSortOrder", 0);
         return sort_order == 1;
     }
-    // <plus> outfit-hierarchy
-    else if ("show_folders" == param)
-    {
-        return show_folders_setting();
-    }
-    // </plus>
     else if ("show_entire_outfit" == param)
     {
         static LLCachedControl<bool> filter_mode(gSavedSettings, "OutfitListFilterFullList", 1);
@@ -1826,83 +2054,29 @@ bool LLOutfitsList::useFolderRows() const
 // outfit (FT_NONE, 4+ items) that gets a subfolder turns into a folder row with indented rows.
 bool LLOutfitsList::getFolderPath(const LLUUID& cat_id, LLUUID& parent_id, std::vector<std::string>& path, std::vector<LLUUID>& ids) const
 {
-    const LLUUID& root = getMyOutfitsId();
-    path.clear();
-    ids.clear();
-    parent_id.setNull();
-
-    LLUUID cur = cat_id;
-    for (S32 guard = 0; guard < 32; ++guard)
-    {
-        LLViewerInventoryCategory* cat = gInventory.getCategory(cur);
-        if (!cat)
-        {
-            return false;
-        }
-        path.push_back(cat->getName());
-        ids.push_back(cur);
-        const LLUUID parent = cat->getParentUUID();
-        if (cur == cat_id && parent != root)
-        {
-            parent_id = parent;
-        }
-        if (parent == root)
-        {
-            std::reverse(path.begin(), path.end());
-            std::reverse(ids.begin(), ids.end());
-            return true;
-        }
-        LLViewerInventoryCategory* parent_cat = gInventory.getCategory(parent);
-        if (!parent_cat || isOutfitFolder(parent_cat))
-        {
-            return false;
-        }
-        cur = parent;
-    }
-    return false;
+    return plus::outfits::folderPath(cat_id, getMyOutfitsId(), parent_id, path, ids);
 }
 
 const LLUUID& LLOutfitsList::getMyOutfitsId() const
 {
     if (mMyOutfitsId.isNull())
     {
-        mMyOutfitsId = gInventory.findCategoryUUIDForType(LLFolderType::FT_MY_OUTFITS);
+        mMyOutfitsId = plus::outfits::myOutfitsId();
     }
     return mMyOutfitsId;
 }
 
-// The folder row above cat_id: null at the top level, and also when the parent is not a folder
-// row (an outfit with an outfit inside stands alone at the top, as getFolderPath says)
+// The folder row above cat_id (null at the top level; plus::outfits::parentFolder)
 LLUUID LLOutfitsList::getParentFolder(const LLUUID& cat_id) const
 {
-    LLViewerInventoryCategory* cat = gInventory.getCategory(cat_id);
-    if (!cat)
-    {
-        return LLUUID::null;
-    }
-    const LLUUID& parent = cat->getParentUUID();
-    if (parent == getMyOutfitsId())
-    {
-        return LLUUID::null;
-    }
-    LLViewerInventoryCategory* parent_cat = gInventory.getCategory(parent);
-    return (!parent_cat || isOutfitFolder(parent_cat)) ? LLUUID::null : parent;
+    return plus::outfits::parentFolder(cat_id, getMyOutfitsId());
 }
 
-// A row is shown when every folder above it is open (mOpenFolders is the one place that
-// remembers it, so a row added before its folder row does not flash)
+// A row is shown when every folder above it is open (mFolders is the one place that remembers it, so a
+// row added before its folder row does not flash)
 bool LLOutfitsList::isRowShown(const LLUUID& cat_id) const
 {
-    LLUUID parent = getParentFolder(cat_id);
-    for (S32 guard = 0; parent.notNull() && guard < 32; ++guard)
-    {
-        if (mOpenFolders.count(parent) == 0)
-        {
-            return false;
-        }
-        parent = getParentFolder(parent);
-    }
-    return true;
+    return plus::outfits::rowShownIn(cat_id, getMyOutfitsId(), mFolders->open());
 }
 
 // Sets parent, sort path and indent of a row. Empty path (flat list) when the setting is off.
@@ -1955,7 +2129,7 @@ bool LLOutfitsList::updateAddedFolder(const LLUUID& cat_id, LLViewerInventoryCat
         row->die();
         return false;
     }
-    row->setHeaderOnlyOpen(mOpenFolders.count(cat_id) > 0);
+    row->setHeaderOnlyOpen(mFolders->isOpen(cat_id));
     // A folder row is not an outfit: focusing it clears the outfit selection
     row->setFocusReceivedCallback([this](LLFocusableElement*)
     {
@@ -2060,135 +2234,31 @@ void LLOutfitsList::dropAllListSelections()
     dropListSelection(mSelectedOutfitUUID);
 }
 
-void LLOutfitsList::rememberFolderOpen(const LLUUID& cat_id, bool open)
-{
-    if (open)
-    {
-        mOpenFolders.insert(cat_id);
-    }
-    else
-    {
-        mOpenFolders.erase(cat_id);
-    }
-}
-
 void LLOutfitsList::onFolderToggled(const LLUUID& cat_id, bool open)
 {
-    rememberFolderOpen(cat_id, open);
-    mTempOpened.erase(cat_id); // the user decided this one
+    mFolders->setByUser(cat_id, open); // the user decided this one
     storeOpenFolders();
     // The accordion arranges after this commit callback (LLAccordionCtrl::onCollapseCtrlCloseOpen)
     applyFolderVisibility();
 }
 
-// Open folders are kept per account (PlusOutfitOpenFolders), so the list looks the same after a restart.
-// State: mOpenFolders is the live set; the setting holds it without mTempOpened (folders the program
-// opened to show an outfit). Restored once, when the list is first opened; stored after every
-// click on a folder row and after "expand/collapse all"; not stored when the setting
-// OutfitListShowFolders is turned off (the saved value stays for when it is turned on again).
-static const size_t MAX_SAVED_OPEN_FOLDERS = 1024; // out of reach in practice
-static const char* OPEN_FOLDERS_SETTING = "PlusOutfitOpenFolders";
-
-// Drops folders that are gone (deleted, in the Trash) or were moved out of My Outfits, once the
-// inventory is complete; before that a folder that is not loaded yet must stay
-static void prune_open_folders(std::set<LLUUID>& ids, const LLUUID& my_outfits)
-{
-    if (my_outfits.isNull() || !LLInventoryModelBackgroundFetch::instance().isEverythingFetched())
-    {
-        return;
-    }
-    const LLUUID trash = gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH);
-    for (std::set<LLUUID>::iterator it = ids.begin(); it != ids.end();)
-    {
-        if (!gInventory.getCategory(*it) || gInventory.isObjectDescendentOf(*it, trash)
-            || !gInventory.isObjectDescendentOf(*it, my_outfits))
-        {
-            it = ids.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
-    }
-}
-
+// Open folders are kept per account (PlusOutfitOpenFolders, plus::outfits::OpenFolders), so the list looks the
+// same after a restart. Restored once, when the list is first opened; stored after every click on a folder row
+// and after "expand/collapse all"; not stored when the setting OutfitListShowFolders is turned off (the saved
+// value stays for when it is turned on again).
 void LLOutfitsList::restoreOpenFolders()
 {
-    if (mOpenFoldersRestored || !gSavedPerAccountSettings.controlExists(OPEN_FOLDERS_SETTING))
-    {
-        return;
-    }
-    mOpenFoldersRestored = true;
-
-    const LLSD saved = gSavedPerAccountSettings.getLLSD(OPEN_FOLDERS_SETTING);
-    for (LLSD::array_const_iterator it = saved.beginArray(); it != saved.endArray(); ++it)
-    {
-        const LLUUID id = it->asUUID();
-        if (id.notNull())
-        {
-            mOpenFolders.insert(id);
-        }
-    }
-    prune_open_folders(mOpenFolders, getMyOutfitsId()); // before any cap: old ids must not take the places of live ones
+    mFolders->restore(getMyOutfitsId());
 }
 
 void LLOutfitsList::storeOpenFolders()
 {
-    if (!mOpenFoldersRestored || !gSavedPerAccountSettings.controlExists(OPEN_FOLDERS_SETTING))
-    {
-        return; // not restored yet: storing now would overwrite the saved folders
-    }
-    std::set<LLUUID> ids;
-    for (const LLUUID& id : mOpenFolders)
-    {
-        if (mTempOpened.count(id) == 0)
-        {
-            ids.insert(id);
-        }
-    }
-    prune_open_folders(ids, getMyOutfitsId());
-
-    LLSD array = LLSD::emptyArray();
-    for (const LLUUID& id : ids)
-    {
-        if (array.size() >= (LLSD::Integer)MAX_SAVED_OPEN_FOLDERS)
-        {
-            break;
-        }
-        array.append(id);
-    }
-    gSavedPerAccountSettings.setLLSD(OPEN_FOLDERS_SETTING, array);
-
-    // The file is written a few seconds after the last click (a key held down on a folder row must
-    // not write it for every repeat); logout writes it too.
-    mOpenFoldersDirty = true;
-    if (!mOpenFoldersFlushQueued)
-    {
-        mOpenFoldersFlushQueued = true;
-        LLHandle<LLPanel> handle = getHandle();
-        doAfterInterval([handle]()
-        {
-            LLOutfitsList* self = dynamic_cast<LLOutfitsList*>(handle.get());
-            if (self)
-            {
-                self->mOpenFoldersFlushQueued = false;
-                self->flushOpenFolders();
-            }
-        }, 3.f);
-    }
+    mFolders->store(getMyOutfitsId());
 }
 
 void LLOutfitsList::flushOpenFolders()
 {
-    if (!mOpenFoldersDirty)
-    {
-        return;
-    }
-    mOpenFoldersDirty = false;
-    if (LLStartUp::getStartupState() == STATE_STARTED)
-    {
-        plus::saveSettingsFile(gSavedPerAccountSettings, gSavedSettings.getString("PerAccountSettingsFile"), true);
-    }
+    mFolders->flush();
 }
 
 // The setting changed (menu or Debug Settings)
@@ -2249,19 +2319,16 @@ void LLOutfitsList::setAllFolders(bool open)
 {
     if (!useFolderRows()) return;
 
+    std::set<LLUUID> folders;
     for (outfits_map_value_t& entry : mFolderTabs)
     {
         if (entry.second)
         {
             entry.second->setHeaderOnlyOpen(open);
         }
-        rememberFolderOpen(entry.first, open);
+        folders.insert(entry.first);
     }
-    if (!open)
-    {
-        mOpenFolders.clear(); // also the ones without a row yet (still loading) or not folders any more
-    }
-    mTempOpened.clear(); // all of them were decided by the user
+    mFolders->setAll(folders, open);
     storeOpenFolders();
     if (applyFolderVisibility())
     {
@@ -2283,10 +2350,7 @@ void LLOutfitsList::openAncestorFolders(const LLUUID& cat_id)
         {
             it->second->setHeaderOnlyOpen(true);
         }
-        if (mOpenFolders.insert(parent).second)
-        {
-            mTempOpened.insert(parent); // opened by the program: not saved
-        }
+        mFolders->openByProgram(parent); // opened by the program: not saved
         parent = getParentFolder(parent);
     }
     if (applyFolderVisibility())
@@ -2338,22 +2402,36 @@ void LLOutfitAccordionCtrlTab::draw()
 
 bool LLOutfitAccordionCtrlTab::handleToolTip(S32 x, S32 y, MASK mask)
 {
+    // <plus> invthumbtip: FS FIRE-33356 (the picture tooltips can be turned off)
+    if (!plus::invthumbtip::tipsOn())
+    {
+        return LLAccordionCtrlTab::handleToolTip(x, y, mask);
+    }
+    // </plus>
     if (y >= getLocalRect().getHeight() - getHeaderHeight())
     {
         LLSD params;
         params["inv_type"] = LLInventoryType::IT_CATEGORY;
-        LLViewerInventoryCategory* cat = gInventory.getCategory(mFolderID);
-        if (cat)
+        // <plus> invthumbtip: the registered picture, else the first texture in the outfit
+        const plus::invthumbtip::FolderPicture picture = plus::invthumbtip::tipPicture(mFolderID);
+        if (picture.id.isNull())
         {
-            params["thumbnail_id"] = cat->getThumbnailUUID();
+            return LLAccordionCtrlTab::handleToolTip(x, y, mask);   // FS: no picture, no picture tooltip
         }
+        params["thumbnail_id"] = picture.id;
+        params["plus_stand_in"] = !picture.registered;
+
+        // </plus>
         // else consider returning
         params["item_id"] = mFolderID;
 
         LLToolTipMgr::instance().show(LLToolTip::Params()
                                     .message(getToolTip())
                                     .sticky_rect(calcScreenRect())
-                                    .delay_time(LLView::getTooltipTimeout())
+                                    // <plus> invthumbtip: FS FIRE-33285
+                                    //.delay_time(LLView::getTooltipTimeout())
+                                    .delay_time(plus::invthumbtip::tipDelay())
+                                    // </plus>
                                     .create_callback(boost::bind(&LLInspectTextureUtil::createInventoryToolTip, _1))
                                     .create_params(params));
         return true;

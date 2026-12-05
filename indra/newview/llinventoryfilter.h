@@ -31,8 +31,9 @@
 #include "llpermissionsflags.h"
 #include "llfolderviewmodel.h"
 
-// <plus> invfinder
+// <plus> invfinder, invexplorer
 #include <memory>
+#include <optional>
 #include <unordered_set>
 // </plus>
 
@@ -259,6 +260,7 @@ public:
     // <plus> invfinder (plus/invfinder): show only these ids, and the folders above them. Null = off.
     typedef std::shared_ptr<const std::unordered_set<LLUUID>> plus_id_set_t;
     void                setPlusIdSet(plus_id_set_t ids);
+    bool                plusHasIdSet() const { return mPlusIdSet != nullptr; } // (invexplorer: the center gallery cannot apply it)
     // </plus>
     void                updateFilterTypes(U64 types, U64& current_types);
     void                setSearchType(ESearchType type);
@@ -366,7 +368,8 @@ public:
     // <plus> invexplorer: take everything that decides which objects pass from another filter (the words, the search
     // type, the filter ops and their defaults, the AI search's ids), not the name, the messages or the single-folder
     // mode. Restarts this filter only when something differed; returns whether it did (research/318).
-    bool                plusCopyFrom(const LLInventoryFilter& other);
+    // thumbnails: when given, the EFilterThumbnail this filter keeps (ops and defaults) instead of the other's (research/415).
+    bool                plusCopyFrom(const LLInventoryFilter& other, std::optional<EFilterThumbnail> thumbnails = std::nullopt);
     // </plus>
 
     bool checkAgainstFilterThumbnails(const LLUUID& object_id) const;

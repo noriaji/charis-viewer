@@ -213,6 +213,7 @@ set(llcommon_HEADER_FILES
     llsimplehash.h
     llsingleton.h
     llstacktrace.h
+    llstartspan.h # <plus> startup trace (research/413) </plus>
     llstl.h
     llstreamtools.h
     llstrider.h

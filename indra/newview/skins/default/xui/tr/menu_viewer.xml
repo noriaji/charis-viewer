@@ -145,7 +145,6 @@
 			<menu_item_call label="Ses (L$[COST])..." name="Upload Sound"/>
 			<menu_item_call label="Animasyon (L$[COST])..." name="Upload Animation"/>
 			<menu_item_call label="Model..." name="Upload Model"/>
-			<menu_item_call label="Toplu (dosya başına L$[COST])..." name="Bulk Upload"/>
 		</menu>
 		<menu_item_call label="Geri Al" name="Undo"/>
 		<menu_item_call label="Yinele" name="Redo"/>

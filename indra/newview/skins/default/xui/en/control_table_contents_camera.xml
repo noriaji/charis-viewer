@@ -338,5 +338,30 @@
          tool_tip="Plays the camera path from its first point, or stops it"
          value="Play / Stop Camera Path" />
     </rows>
+    <!-- the window (plus/windowmode) -->
+    <rows
+     enabled="false"
+     name="plus_window_actions"
+     value="">
+        <columns
+         column="lst_action"
+         font="SansSerif"
+         halign="left"
+         label="Window"
+         name="lst_action"
+         type="icontext"
+         value="Command_Preferences_Icon" />
+    </rows>
+    <rows
+     name="window_borderless_toggle"
+     value="window_borderless_toggle">
+        <columns
+         column="lst_action"
+         font="SansSerif"
+         halign="left"
+         name="lst_action"
+         tool_tip="Switches borderless fullscreen on or off (Alt+Enter by default); works also while typing in a text field"
+         value="Borderless Fullscreen On/Off" />
+    </rows>
     <!-- /plus -->
 </contents>

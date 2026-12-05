@@ -409,6 +409,19 @@ protected:
     std::deque<LLUUID>          mBuildViewsQueue;
     std::deque<LLUUID>          mBuildRootQueue;
 
+    // <plus> login inventory window (research/410 Z2): the official panel throws away the changes that come
+    // while its views are being built (VIEWS_BUILDING; "todo: Store changes if building?"). With
+    // PlusLoginInvIdleViews, an object that has a view is changed at once (as upstream does when the panel is
+    // done), and the others are kept here (id -> the OR of the masks) and applied, from the model as it is
+    // then, when the views are built. Main thread.
+    std::unordered_map<LLUUID, U32> mPendingChanges;
+    bool                        mRecordChanges = false;   // keeping changes (decided when the views start to build)
+    bool                        mPendingOverflow = false; // the table was full: changes were not kept (as upstream)
+    void                        finishViewsInit(bool apply_kept); // the build queues are empty: apply the kept changes (if asked), then INITIALIZED
+    void                        replayPendingChanges();   // a few ms of them
+    void                        verifyViews();            // PlusInvViewsVerify
+    // </plus>
+
 };
 
 

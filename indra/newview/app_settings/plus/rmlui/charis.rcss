@@ -1121,6 +1121,29 @@ button.ps-iconbtn.plus .glyph
 {
     font-style: italic;
 }
+/* a toggle button that is on (a window sets the class "on": the outfits window's options, the favorites window's "Folders") */
+button.ps-toggle.on
+{
+    border-color: var(--accent);
+    color: var(--text-white);
+}
+/* a tree list (RmlList::setTree): the disclosure before the first cell's text (an empty one of the same width on a leaf) */
+.ps-fold
+{
+    display: inline-block;
+    width: 12dp;
+    color: var(--text-hint);
+    cursor: pointer;
+}
+.ps-fold.none
+{
+    cursor: default;
+}
+/* a list whose rows can be dragged out (RmlList::setDragEnabled): RmlUi's drag on each row */
+.ps-list.draggable .ps-list-row
+{
+    drag: drag;
+}
 
 /* the attachments window (plus/avatarattach/attachrml.cpp): the XUI window's places in the 560 x 302 body (the status
    8 from the sides and 4 from the top, 16 high; the list 6 from the sides; the buttons 22 high, 6 from the bottom,
@@ -1797,4 +1820,317 @@ button.ps-iconbtn.gt-refresh .glyph
     width: 100%;
     height: 100%;
     caret-color: transparent;
+}
+
+/* ---- the media parts (plus/mediapack, research/415 3): the login band, the corner chip, the words over a browser view, the
+   settings window. The panel look of psui in the tokens only; the band and the chip are a row of words and small buttons, the
+   guide a centred column, the window two cards. ---- */
+.mp-bar
+{
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 8dp 10dp;
+    border: 1dp var(--panel-border);
+    border-radius: var(--panel-radius);
+    decorator: vertical-gradient(var(--panel-top) var(--panel-bottom));
+}
+.mp-row
+{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex: none;
+    height: 28dp;
+}
+.mp-text
+{
+    flex: 1;
+    min-width: 0dp;
+    height: 28dp;
+    line-height: 28dp;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-white);
+    font-size: var(--font-body);
+    margin-right: 10dp;
+}
+.mp-bar button
+{
+    flex: none;
+    height: 28dp;
+    line-height: 26dp;
+    padding: 0 12dp;
+    margin: 0 0 0 6dp;
+    font-size: var(--font-small);
+}
+.mp-bar button.mp-x
+{
+    width: 28dp;
+    padding: 0;
+}
+.mp-bar .hidden, .mp-guide .hidden, .mps .hidden
+{
+    display: none;
+}
+.mp-details
+{
+    flex: none;
+    margin-top: 6dp;
+    font-size: var(--font-small);
+}
+.mp-check
+{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    height: 22dp;
+}
+.mp-check input.checkbox
+{
+    flex: none;
+    box-sizing: border-box;
+    width: 16dp;
+    height: 16dp;
+    margin-right: 6dp;
+}
+.mp-check label
+{
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-label);
+}
+.mp-where
+{
+    height: 20dp;
+    line-height: 20dp;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-small);
+    color: var(--text-hint);
+}
+.mp-progress
+{
+    flex: none;
+    height: 6dp;
+    margin-top: 4dp;
+    border-radius: 3dp;
+    background-color: var(--button-fill);
+}
+.mp-progress div
+{
+    height: 100%;
+    width: 0%;
+    border-radius: 3dp;
+    background-color: var(--accent);
+}
+.mp-guide
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 16dp;
+    background-color: var(--ground);
+}
+.mp-guide-in
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 440dp;
+}
+.mp-guide-title
+{
+    color: var(--text-white);
+    font-size: var(--font-head);
+    text-align: center;
+    margin-bottom: 8dp;
+}
+.mp-guide-body, .mp-guide-line
+{
+    color: var(--text-label);
+    font-size: var(--font-body);
+    text-align: center;
+    margin-bottom: 8dp;
+}
+.mp-guide-line
+{
+    color: var(--text-white);
+}
+.mp-guide .mp-progress
+{
+    width: 240dp;
+    margin-bottom: 8dp;
+}
+.mp-guide-btns
+{
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    margin-top: 4dp;
+}
+.mp-guide-btns button
+{
+    flex: none;
+    padding: 0 14dp;
+    margin: 0 4dp;
+}
+.mps
+{
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 10dp 12dp;
+    font-size: var(--font-body);
+}
+.mps-card
+{
+    flex: none;
+    box-sizing: border-box;
+    padding: 8dp 10dp;
+    margin-bottom: 8dp;
+    border: 1dp var(--panel-border);
+    border-radius: var(--panel-radius);
+    decorator: vertical-gradient(var(--panel-top) var(--panel-bottom));
+}
+.mps-name
+{
+    color: var(--text-white);
+    font-size: var(--font-head);
+    height: 22dp;
+    line-height: 22dp;
+}
+.mps-line
+{
+    color: var(--text-label);
+    min-height: 20dp;
+    line-height: 20dp;
+}
+.mps-btns
+{
+    display: flex;
+    flex-direction: row;
+    margin-top: 6dp;
+}
+.mps-btns button
+{
+    flex: none;
+    height: 26dp;
+    line-height: 24dp;
+    padding: 0 12dp;
+    margin: 0 6dp 0 0;
+    font-size: var(--font-small);
+}
+.mps-consent
+{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex: none;
+    height: 26dp;
+    margin: 2dp 0 6dp 0;
+}
+.mps-consent-label
+{
+    flex: none;
+    color: var(--text-label);
+    margin-right: 8dp;
+}
+.mps-select
+{
+    flex: none;
+    width: 200dp;
+}
+.mps-where
+{
+    flex: none;
+}
+
+
+/* the favorites window (plus/favoriteswindow/favoriteswindowrml.cpp): psui sizes (14 from the sides, the filter 30, the
+   buttons 40 high) */
+.favorites-window
+{
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 12dp 14dp 12dp 14dp;
+    border: 1dp var(--panel-border);
+    border-radius: var(--panel-radius);
+    decorator: vertical-gradient(var(--panel-top) var(--panel-bottom));
+    font-size: var(--font-small);
+}
+.favorites-window .fw-top
+{
+    flex: none;
+    display: flex;
+    flex-direction: row;
+    height: 30dp;
+    margin-bottom: 8dp;
+}
+.favorites-window .ps-search
+{
+    flex: 1;
+    height: 30dp;
+}
+.favorites-window button.fw-opt
+{
+    flex: none;
+    box-sizing: border-box;
+    width: 84dp;
+    height: 30dp;
+    line-height: 28dp;
+    margin: 0 0 0 6dp;
+    padding: 0 4dp;
+}
+
+.favorites-window .ps-search input.text
+{
+    flex: 1;
+    box-sizing: border-box;
+    height: 30dp;
+    line-height: 28dp;
+}
+.favorites-window .ps-list-box
+{
+    flex: 1;
+    margin-bottom: 8dp;
+}
+/* the favorites window: what is worn is bold and pure white, the rest a step dimmer, so the difference shows */
+.favorites-window .fw-row .ps-cell
+{
+    color: var(--text-sub);
+}
+.favorites-window .fw-row .ps-cell.bold
+{
+    color: #ffffff;
+}
+.favorites-window .fw-row
+{
+    flex: none;
+    display: flex;
+    flex-direction: row;
+    height: 40dp;
+}
+.favorites-window .fw-row button.ps-btn
+{
+    flex: 1;
+}
+.favorites-window .fw-row button.ps-btn + button.ps-btn
+{
+    margin-left: 8dp;
 }

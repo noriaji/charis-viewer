@@ -304,6 +304,14 @@
 					<plus_ps_slider_compat name="PlusGtaoRadius" label="GTAO の届く距離（m）：" tool_tip="面が別の面に陰を落とす距離（メートル）です。大きいほど広く、やわらかい陰になります。"/>
 					<plus_ps_check_compat name="PlusSsgi" label="間接光（SSGI）" tool_tip="近くの照らされた面（日なたの地面、赤い壁）の色を、そばの陰に返します。GTAO・アンビエントオクルージョン・HDR・反射プローブが必要です。"/>
 					<plus_ps_slider_compat name="PlusSsgiStrength" label="間接光の強さ：" tool_tip="近くの面が返す光をどれだけ足すか（1：集めた分すべて）です。"/>
+					<plus_ps_text name="PlusPointShadowsText">
+						点光源の影：
+					</plus_ps_text>
+					<plus_ps_combo name="PlusPointShadows" tool_tip="ランプ・ろうそく・光る看板が影を落とし、光が壁で止まります。ここから見て大きく明るく見える光から影が付き（ほかの光は今まで通り壁を通します）、1 つにつき影用の画像 6 枚と、周りの物の毎フレームの描き直しがかかるので、今は 1〜2 つまでです。「全般」の「影：太陽／月＋プロジェクタ」が必要です。">
+						<plus_ps_combo.item label="オフ" name="0"/>
+						<plus_ps_combo.item label="1 つ" name="1"/>
+						<plus_ps_combo.item label="2 つ" name="2"/>
+					</plus_ps_combo>
 					<plus_ps_text name="CharisReflectionText">
 						反射と半透明
 					</plus_ps_text>
@@ -311,10 +319,11 @@
 					<plus_ps_text name="OITModeText">
 						半透明の前後関係を正確に（OIT）：
 					</plus_ps_text>
-					<plus_ps_combo name="OITMode" tool_tip="髪・まつ毛・ガラス・煙などの重なった半透明を、本当の前後関係どおりに描きます。髪のふちで奥の物が消えたり、まつ毛が髪の上に乗ったりしなくなります。OIT に必要な機能がないグラフィックカードでは選べません。">
+					<plus_ps_combo name="OITMode" tool_tip="髪・まつ毛・ガラス・煙などの重なった半透明を、本当の前後関係どおりに描きます。髪のふちで奥の物が消えたり、まつ毛が髪の上に乗ったりしなくなります。「自動」は、ふだんは「すべて」で描き、森や草原のように半透明が重なりすぎて「すべて」では穴があく場面では、「アバターの周りだけ」に切り替えます。切り替えている間、アバターから離れた半透明は OIT なしと同じく物ごとの並べ替えになるので、1 つの物の中（葉の重なりなど）の前後が崩れることはありますが、穴はあきません。軽い場面が数秒続くと「すべて」に戻ります（長くても 1 分ほどです）。OIT に必要な機能がないグラフィックカードでは選べません。">
 						<plus_ps_combo.item label="オフ" name="0"/>
 						<plus_ps_combo.item label="アバターの周りだけ" name="1"/>
 						<plus_ps_combo.item label="すべて" name="2"/>
+						<plus_ps_combo.item label="自動（おすすめ）" name="3"/>
 					</plus_ps_combo>
 					<plus_ps_check_compat label="スナップショットは全 OIT で撮る" name="OITSnapshotFull" tool_tip="上の設定にかかわらず、スナップショットではすべての半透明を OIT で描きます。撮るのに少し時間がかかります。"/>
 					<plus_ps_slider_compat label="水面映り込みの更新間隔：" name="PlusWaterMirrorRate" tool_tip="水面の映り込みを、このフレーム数に 1 回だけ描き直します。2 にすると映り込みの重さが半分になります。カメラが止まっている間は前の絵を使い、約 1m 動くか約 10 度回るとすぐ描き直します。撮影モードの水面の映り込みが「なし」の時は効きません。"/>

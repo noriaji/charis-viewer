@@ -33,9 +33,13 @@
 #include "llinventoryfilter.h"
 #include "llinventoryobserver.h"
 #include "llinventorymodel.h"
+#include <set> // <plus> invthumbtip </plus>
 
 class LLInventoryCategoriesObserver;
 class LLInventoryGalleryItem;
+// <plus> invthumbtip
+class LLIconCtrl;
+// </plus>
 class LLScrollContainer;
 class LLTextBox;
 class LLThumbnailsObserver;
@@ -104,6 +108,9 @@ public:
     void updateRemovedItem(LLUUID item_id);
     void updateChangedItemData(LLUUID item_id, std::string name, bool is_favorite);
     void updateItemThumbnail(LLUUID item_id);
+    // <plus> invthumbtip: a folder tile's picture came or went: it moves between the grid and the list under it
+    void plusPictureChanged(const LLUUID& folder_id);
+    // </plus>
     void updateWornItem(LLUUID item_id, bool is_worn);
 
     void updateMessageVisibility();
@@ -140,6 +147,15 @@ public:
     void signalSelectionItemID(const LLUUID& category_id);
     boost::signals2::connection setSelectionChangeCallback(selection_change_callback_t cb);
     LLUUID getFirstSelectedItemID();
+    // <plus> invexplorer: when it is given the focus with nothing chosen, the gallery chooses the first picture by
+    // itself (onFocusReceived). True, once, for the notification of that choice, so that a listener can leave it out.
+    bool plusTakeAutoSelected(const LLUUID& id)
+    {
+        const bool auto_chosen = id.notNull() && id == mPlusAutoSelected;
+        mPlusAutoSelected.setNull();    // every notification ends the mark (a stale one would swallow the next real choice)
+        return auto_chosen;
+    }
+    // </plus>
 
     void setSearchType(LLInventoryFilter::ESearchType type);
     LLInventoryFilter::ESearchType getSearchType() { return mSearchType; }
@@ -281,6 +297,21 @@ private:
 
     LLInventoryFilter::ESearchType mSearchType;
     std::string mUsername;
+    // <plus> invexplorer (research/415)
+    boost::signals2::scoped_connection mPlusCOFChanged;
+    LLUUID mPlusAutoSelected;   // the picture chosen by onFocusReceived, until its notification is taken (null: none)
+    // </plus>
+    // <plus> invthumbtip: the folders' pictures are looked for in the tiles that are not drawn too (hidden ones: they
+    // sort into the grid when their first image is known), a few at a time, from an idle callback (the gallery is
+    // not drawn while it has nothing to show)
+    static void plusIdle(void* userdata);
+    void plusIdleTick();
+    LLUUID mPlusTickCursor;     // the last tile looked at (the next tick goes on after it)
+    F64    mPlusNextTick = 0.0;
+    bool   mPlusOnSeen = true;  // PlusInvGalleryFolderPicture as last seen
+    std::set<LLUUID> mPlusChanged;   // the folders whose picture came or went: told at the next idle, then the rows are arranged again (once)
+    F64    mPlusNextArrange = 0.0;
+    // </plus>
 };
 
 class LLInventoryGalleryItem : public LLPanel
@@ -349,6 +380,10 @@ public:
     void setGallery(LLInventoryGallery* gallery) { mGallery = gallery; }
     void setLoadImmediately(bool val);
     bool isFolder() { return mIsFolder; }
+    // <plus> invthumbtip: the folder's picture is looked for again (when its version or size changed) and its
+    // contents are asked for; the gallery does it for the tiles that are not drawn too (plusIdleTick)
+    void plusRefreshFolderPicture();
+    // </plus>
     bool isLink() { return mIsLink; }
     EInventorySortGroup getSortGroup() { return mSortGroup; }
 
@@ -356,6 +391,22 @@ public:
 
 private:
     bool isFadeItem();
+    // <plus> invthumbtip: a folder with a picture is drawn as a folder with the picture inside (see invthumbtip.h)
+    void plusApplyFolderLayout();
+    LLRect   mPlusTileRect;           // the tile (the thumbnail's rect as the XML gives it)
+    LLUUID   mPlusPicture;            // the picture now shown (null: none)
+    LLUUID   mPlusFolderID;           // the folder whose contents give the picture (null: a link, or not a folder)
+    bool     mPlusFramed = false;     // drawn as a folder with the picture inside
+    bool     mPlusOn = true;          // PlusInvGalleryFolderPicture as last seen (a change is followed in draw and in the gallery's idle callback)
+    LLIconCtrl* mPlusFavIcon = nullptr;
+    LLRect   mPlusFavRect;            // where the XML puts the star
+    F64      mPlusNextForce = 0.0;    // the time of the next look even if the version and size are the same
+    bool     mPlusSettled = false;    // the first picture is set (a change after it is told to the gallery)
+    S32      mPlusSeenVersion = -2;
+    S32      mPlusSeenCount = -2;
+    S32      mPlusSeenHeld = -2;   // the items the viewer has
+    F64      mPlusNextCheck = 0.0;
+    // </plus>
 
     LLUUID mUUID;
     LLTextBox* mNameText;

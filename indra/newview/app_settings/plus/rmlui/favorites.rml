@@ -1,0 +1,31 @@
+<rml>
+<!-- The favorites window (plus/favoriteswindow/favoriteswindowrml.cpp). Its words are "[[name]]": the <string>s of
+     floater_plus_favorites_rml.xml (en, ja). The contract with the C++ (ids): filter (text field), filter_hint (the empty
+     field's hint), filter_clear (button), opt_folders (the "Folders" toggle: the class "on" while the folders view is shown),
+     list and list_head (RmlList: the heading's click sorts the flat list), open, show, unfavorite (buttons). -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+</head>
+<body class="bare">
+    <div class="favorites-window">
+        <div class="fw-top">
+            <div class="ps-search">
+                <input type="text" class="text" id="filter" maxlength="256" ime-blur="keep" select-on-focus/>
+                <span class="ps-hint" id="filter_hint">[[filter_hint]]</span>
+                <button id="filter_clear" class="clear hidden">x</button>
+            </div>
+            <button id="opt_folders" class="fw-opt ps-toggle" title="[[tip_opt_folders]]">[[opt_folders]]</button>
+        </div>
+        <div class="ps-list-box">
+            <div id="list_head" class="ps-list-head"></div>
+            <div id="list" class="ps-list" tabindex="0"></div>
+        </div>
+        <div class="fw-row">
+            <button id="open" class="ps-btn" disabled="disabled" title="[[tip_open]]">[[open]]</button>
+            <button id="show" class="ps-btn" disabled="disabled" title="[[tip_show]]">[[show]]</button>
+            <button id="unfavorite" class="ps-btn" disabled="disabled" title="[[tip_unfavorite]]">[[unfavorite]]</button>
+        </div>
+    </div>
+</body>
+</rml>

@@ -46,6 +46,7 @@
 #include "llvkmotion.h"
 #include "llvkatmosphere.h"
 #include "llvkrain.h"
+#include "llvksnow.h"
 #include "llvkskinfill.h"
 #include "llvkskinsss.h"
 #include "llvkssgi.h"
@@ -1826,6 +1827,7 @@ void LLVKNative::install()
     LLVKSkinFill::install();    // research/110: softer shadows on skin (fullscreen passes on the skin mark)
     LLVKWetLook::install();     // research/120: wet look, the G-buffer made wet before the lighting (fullscreen passes)
     LLVKRain::install();        // research/120 7-8: rain streaks and splashes before tone mapping (a fullscreen pass)
+    LLVKSnow::install();        // research/403: the snow's height field (fullscreen passes into the plus/snow targets)
     LLVKAtmosphere::install();  // research/148: ground fog and fireflies (fullscreen passes)
     LLVKSsr::install();         // research/129: screen space reflections in passes of their own (GCP's Hi-Z tracing)
     LLVKSsgi::install();        // research/164: screen space indirect light, GTAO widened into a visibility bitmask (fullscreen passes)

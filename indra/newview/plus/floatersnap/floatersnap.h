@@ -24,6 +24,8 @@
 #ifndef PLUS_FLOATERSNAP_H
 #define PLUS_FLOATERSNAP_H
 
+#include "stdtypes.h"
+
 class LLFloater;
 class LLMouseHandler;
 
@@ -43,6 +45,11 @@ namespace plus::floatersnap
     // along (the group is made when the title bar is pressed, and kept until it is let go). plus/detach reads it: such a
     // drag stays in the main window, as with Ctrl held. False for any other captor and when the feature is off.
     bool isGroupDrag(const LLMouseHandler* captor);
+
+    // A number that changes at every press of a title bar (any title bar, whatever the setting of this feature). The
+    // same mouse captor with another number is another drag: it was let go and pressed again, which a caller that only
+    // looks now and then (plus/detach, once an idle) cannot see from the captor. For comparing only.
+    U32 pressSerial();
 }
 
 #endif // PLUS_FLOATERSNAP_H

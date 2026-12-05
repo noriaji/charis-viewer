@@ -42,6 +42,7 @@
 #include "gtao.h"
 
 #include "ssgi/ssgi.h"
+#include "pointshadow/pointshadow.h"
 
 #include "plus/photoscreen/psui/psstyle.h"
 
@@ -64,6 +65,7 @@ namespace
     constexpr const char* GTAO_ROWS[] = { "PlusGtaoQualityText", "PlusGtaoQuality", "PlusGtaoStrength", "PlusGtaoRadius" };
     constexpr const char* SSGI_SWITCH = "PlusSsgi";
     constexpr const char* SSGI_ROWS[] = { "PlusSsgiStrength" };
+    constexpr const char* POINT_SHADOW_ROWS[] = { "PlusPointShadowsText", "PlusPointShadows" };
     constexpr F32 WATCH_SECONDS = 0.25f;
 
     // A row's tool tip as its XUI has it, kept the first time it is seen (before
@@ -117,6 +119,7 @@ namespace
         const char* ssgi_reason = nullptr;
         bool        gtao_on = false;
         bool        ssgi_on = false;
+        const char* point_shadow_reason = nullptr;  // research/188: the shadow setting is below Sun/Moon + Projectors, or the programs are missing
 
         bool operator==(const RowState&) const = default;
     };
@@ -130,6 +133,9 @@ namespace
         state.ssgi_reason = plus::ssgi::unavailableReason();
         state.gtao_on = gtao_on;
         state.ssgi_on = ssgi_on;
+        static LLCachedControl<S32> shadow_detail(gSavedSettings, "RenderShadowDetail", 0);
+        state.point_shadow_reason = !plus::pointshadow::programsReady() ? "reason_point_shadow_programs"
+                                  : shadow_detail < 2 ? "reason_point_shadow_detail" : nullptr;
         return state;
     }
 
@@ -190,6 +196,11 @@ namespace plus::gtao
         sShown = rowState();
         showFeature(floater, GTAO_SWITCH, GTAO_ROWS, sShown.gtao_reason);
         showFeature(floater, SSGI_SWITCH, SSGI_ROWS, sShown.ssgi_reason);
+        // research/188 (plus/pointshadow): its two rows are used only with shadows on for projectors too
+        for (const char* row : POINT_SHADOW_ROWS)
+        {
+            showRow(floater, row, !sShown.point_shadow_reason, sShown.point_shadow_reason);
+        }
         watch(floater);
     }
 }

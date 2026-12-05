@@ -72,6 +72,8 @@ namespace plus::uiscope
         Tags tags                            = Tags::Keep;
         // The container of the "stand up / stop flying" and "hide beacon" buttons is hidden too.
         bool standStop = false;
+        // The notification toasts are hidden too (not the modal alerts), every frame (the camera path, the camera shots).
+        bool toasts = false;
         // View > Hide UI is undone when the Scope is made and every tick (the photo screen). False: it is the
         // user's, and the Scope follows it (it is pressed while the Scope is on: what it hides is left to it; not
         // while a Scope that owns it is on: that one shows what Hide UI hid, this takes nothing over).
@@ -141,6 +143,8 @@ namespace plus::uiscope
         void    holdHud();
         void    releaseHud();
         void    holdTags();
+        void    holdToasts();
+        void    holdFloater(LLFloater* floater, Kind kind);
         void    releaseTags();
         void    hideFloaters(LLView* parent, Kind kind);
         void    syncHideUi(bool releasing);

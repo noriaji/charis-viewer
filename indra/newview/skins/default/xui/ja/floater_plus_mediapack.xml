@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="plus_mediapack" title="メディア部品">
+	<string name="btn_cancel">中止</string>
+	<string name="btn_remove">削除</string>
+	<string name="btn_file">ファイルから導入…</string>
+	<string name="tip_get">この部品を github.com から 1 回だけ取得します。取得中もビューワは使えます。</string>
+	<string name="tip_cancel">進行中の取得を止め、取得途中のものを捨てます。</string>
+	<string name="tip_remove">この部品をこの PC から削除します。使っているものは止まります（ページは残り、部品が戻ると再び表示されます）。</string>
+	<string name="tip_file">Charis Viewer の配布ページで入手した zip から部品を導入します（取得した時と同じ検査をします）。github.com に接続できない PC 向けです。</string>
+	<string name="consent_label">部品が無いままビューワを起動した時:</string>
+	<string name="consent_ask">起動のたびに尋ねる</string>
+	<string name="consent_auto">尋ねずに取得する</string>
+	<string name="consent_never">尋ねない</string>
+	<string name="tip_consent">ここでどれを選んでも、部品が要る窓とこの窓からは、いつでも取得できます。</string>
+	<string name="where">部品は、「取得」を押した時（または「尋ねずに取得する」を選んだ時）にだけ github.com から取得し、%LOCALAPPDATA%\CharisViewer\media-pack に置きます。部品が新しくなった時は、先にお尋ねします。部品が無いと、ブラウザと音楽・動画だけが使えません。ほかはすべて使えます。</string>
+	<string name="rml_unavailable">セーフモードでは RmlUi は使いません。</string>
+	<string name="rml_failed">ページを読み込めませんでした（理由はログにあります）。</string>
+</floater>

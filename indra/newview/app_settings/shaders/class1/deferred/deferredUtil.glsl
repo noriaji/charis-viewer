@@ -63,6 +63,8 @@ uniform float proj_range; // range between near clip and far clip plane of proje
 uniform float proj_ambiance;
 
 uniform int classic_mode;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s30): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture) </plus>
+uniform float physical_light; // <plus> physlight (research/417): 1 under a sky that gives illuminances: lights fall off by the inverse square and are in candela </plus>
 
 // light params
 uniform vec3 color; // light_color
@@ -89,7 +91,7 @@ vec3 clampHDRRange(vec3 color)
     // -Geenz 2025-03-05
     color = mix(color, vec3(1), isinf(color));
     color = mix(color, vec3(0.0), isnan(color));
-    return clamp(color, vec3(0.0), vec3(11.2));
+    return clamp(color, vec3(0.0), vec3((physical_light < 0.5) ? 11.2 : min(1024.0, 11.2 * max(1.0 + plus_light_factors.x, 1.0 + plus_light_factors.y)))); // <plus> physlight (research/416 s29, s30): under physical units the ceiling is the classic 11.2 times the main light's factor where that is above 1 (a factor of 10 at an exposure ratio of 0.1), held to capPhysicalLight's 1024 (RGBA16F) </plus>
 }
 
 float calcLegacyDistanceAttenuation(float distance, float falloff)
@@ -102,6 +104,40 @@ float calcLegacyDistanceAttenuation(float distance, float falloff)
     dist_atten *= 2.0;
     return dist_atten;
 }
+
+// <plus> physlight (research/417)
+// The distance part of a local light. x: the window, 0 .. 1 (the legacy attenuation, 0 .. 2, when physical_light is 0);
+// y: the inverse square in 1/m2 (1 when physical_light is 0). `distance` is in units of the light's reach; reach_m is
+// that reach in metres. The window falls to 0 smoothly at the reach; y keeps off a pole near the bulb (0.25 m).
+// NOTE: the parameter is not called size, and nothing here is called color: the Vulkan light table rewrite
+// (llvkgl_glslbindless.cpp light_library_unreachable) refuses a library function that names the light's own uniforms.
+vec2 calcDistanceAttenuation(float distance, float falloff, float reach_m)
+{
+    if (physical_light < 0.5)
+    {
+        return vec2(calcLegacyDistanceAttenuation(distance, falloff), 1.0);
+    }
+    float d2 = distance * distance;
+    float w = clamp(1.0 - d2 * d2, 0.0, 1.0);
+    float metres = distance * reach_m;
+    return vec2(w * w, 1.0 / max(metres * metres, 0.0625));
+}
+
+// The gain a light's colour is taken with for a physically based surface: the legacy magic number, or 3.0, the gain
+// pbrBaseLight gives the sun of a sky that is not classic (the sun's term there is nl * (diff + spec) * sunlit * 3.0).
+float physicalLightGain(float legacy_gain)
+{
+    return (physical_light < 0.5) ? legacy_gain : 3.0;
+}
+
+// Under physical units a light's value has no upper bound of its own (candela over a reference of 0.3 lux at night, the
+// inverse square up to 16, a glossy surface up to 10): the screen is RGBA16F, so a bright spot would overflow to inf and
+// come out as a NaN. Held to 1024 per pass; the legacy value is returned as it is.
+vec3 capPhysicalLight(vec3 light_value)
+{
+    return (physical_light < 0.5) ? light_value : min(light_value, vec3(1024.0));
+}
+// </plus>
 
 // In:
 //   lv  unnormalized surface to light vector
@@ -540,14 +576,14 @@ vec3 pbrCalcPointLightOrSpotLight(vec3 diffuseColor, vec3 specularColor,
     {
         lv /= lightDist;
 
-        float dist_atten = calcLegacyDistanceAttenuation(dist, falloff);
+        vec2 dist_atten_2 = calcDistanceAttenuation(dist, falloff, lightSize); float dist_atten = dist_atten_2.x; // <plus> physlight (research/417) </plus>
 
         // spotlight coefficient.
         float spot = max(dot(-ld, lv), is_pointlight);
         // spot*spot => GL_SPOT_EXPONENT=2
         float spot_atten = spot*spot;
 
-        vec3 intensity = spot_atten * dist_atten * lightColor * 3.0; //magic number to balance with legacy materials
+        vec3 intensity = spot_atten * dist_atten * lightColor * physicalLightGain(3.0) * dist_atten_2.y; //magic number to balance with legacy materials // <plus> physlight (research/417) </plus>
 
         float nl = 0;
         vec3 diffPunc = vec3(0);
@@ -557,9 +593,9 @@ vec3 pbrCalcPointLightOrSpotLight(vec3 diffuseColor, vec3 specularColor,
         color = intensity * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
     }
     float final_scale = 1.0;
-    if (classic_mode > 0)
+    if (classic_mode > 0 && physical_light < 0.5) // <plus> physlight (research/417): no classic scale under physical units </plus>
         final_scale = 0.9;
-    return color * final_scale;
+    return capPhysicalLight(color * final_scale); // <plus> physlight (research/417): held under physical units, as it was when not </plus>
 }
 
 void calcDiffuseSpecular(vec3 baseColor, float metallic, inout vec3 diffuseColor, inout vec3 specularColor)
@@ -617,7 +653,7 @@ vec3 pbrBaseLight(vec3 diffuseColor, vec3 specularColor, float metallic, vec3 v,
 
     color.rgb += iblSpec.rgb;
 
-    color += colorEmissive;
+    color += colorEmissive * (1.0 + plus_light_factors.y); // <plus> physlight (research/416 s30): an emission is a colour no light falls on: times the main light's factor (the exposure ratio takes it back) </plus>
 
     return color;
 }

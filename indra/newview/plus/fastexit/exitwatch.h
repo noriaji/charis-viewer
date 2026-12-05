@@ -31,9 +31,19 @@
 //  - prepare(): the head of cleanup(), main thread. Reads PlusExitWatchdog / PlusExitWatchdogSeconds
 //    (gSavedSettings is emptied near the end of cleanup, so they cannot be read later).
 //  - arm(): the end of cleanup(), once the settings and caches are saved. Logs how many threads and
-//    child processes are alive, then starts a native watchdog thread. When the process is still
-//    there after the time-out, the thread writes the live threads and children to exit-watchdog.log
-//    (in the log folder) and ends the process with TerminateProcess.
+//    child processes are alive and moves the watchdog's deadline to max(deadline, now +
+//    PlusExitWatchdogSeconds + 2 s). When the process is still there at the deadline, the thread
+//    writes the live threads and children to exit-watchdog.log (in the log folder) and ends the process
+//    with TerminateProcess.
+//  - armGuard(present_stuck): the early net of the fast exit (research/425), main thread. ONE watchdog
+//    thread keeps a deadline that only moves later: commit() sets now + 45 s (always, when the watchdog
+//    is on; with present_stuck also when it is off: a present that did not return in the time is the
+//    ghost this exists for), the start of fastExit() moves it to max(deadline, now + 45 s), arm() as
+//    above. So an exit that stops before arm() (a main loop blocked on the queue that a stuck driver
+//    holds, a wait of the UI shutdown) is ended after 45 s, and a slow exit that advances is not cut in
+//    the middle of its saves. Idempotent. It ends the exit that does not try to end; a present that
+//    never returns from the kernel can still leave the process as a zombie after TerminateProcess.
+//    Off with PlusExitWatchdog 0, except for present_stuck or a thread that is already running.
 //  - snapshot(): one "Plus" log line with the thread and child process counts (a no-op when the
 //    watchdog is off); with list_threads, also each thread's start address and name. wWinMain calls
 //    it with the list just before the app is deleted, so every exit leaves a clue in the log.
@@ -43,6 +53,7 @@ namespace plus::exitwatch
 {
     void prepare();
     void arm();
+    void armGuard(bool present_stuck);
     void snapshot(const char* where, bool list_threads = false);
 }
 

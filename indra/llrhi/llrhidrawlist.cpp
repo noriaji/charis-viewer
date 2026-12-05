@@ -41,6 +41,7 @@
 #include "llrhipass.h"
 #include "llrhiskinfill.h"
 #include "llrhiskinsss.h"
+#include "llrhisnow.h"
 #include "llrhissgi.h"
 #include "llrhissr.h"
 #include "llrhivolumetric.h"
@@ -233,11 +234,15 @@ namespace
         KEEP(sOITVariant);                  // a lookup: does the program make OIT nodes (may make its variant; records nothing)
         CUT(sOITResolve);
         CUT(sOITSnapshotCheck);
+        CUT(sOITAutoHybrid);                // research/418: reads back the slot's counts (state) just before sOITBegin, which is cut too
+        CUT(sOITAutoReset);                 // research/418: changes the backend's auto state
+        CUT(sOITAutoSnapshotEnd);           // research/418: drops a snapshot's flag in the backend's state
         KEEP(sOITSupported);                // a lookup
         // --- GPU marks, windows, shaders, misc backend work
         CUT(sGPUMark);                      // a timestamp in the frame
         KEEP(sCPUMark);                     // a CPU segment only
         CUT(sPresentWindow);
+        KEEP(sWindowPictureLost);           // overlay-change-only: a lookup
         CUT(sForgetWindow);
         CUT(sParallelShaderReload);
         CUT(sPrewarmShaders);
@@ -287,6 +292,15 @@ namespace
         CUT(sWetLookCompute);
         CUT(sWetLookWriteBack);
         CUT(sRainStreaks);
+        CUT(sSnowCover);                    // llrhisnow.h (research/403)
+        CUT(sSnowBase);
+        CUT(sSnowSeed);
+        CUT(sSnowFlood);
+        CUT(sSnowDistance);
+        CUT(sSnowBake);
+        CUT(sSnowRing);
+        CUT(sSnowView);
+        CUT(sSnowMesh);
         // --- Full-screen passes as units (llrhipass.h, research/137 N12)
         CUT(sPassBegin);                    // records the pass's barrier plan
         KEEP(sPassEnd);                     // counts only; records nothing

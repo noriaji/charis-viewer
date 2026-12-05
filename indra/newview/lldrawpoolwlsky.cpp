@@ -53,6 +53,7 @@
 #include "plus/volclouds/volclouds.h" // <plus> research/186 </plus>
 #include "plus/realstars/realstars.h"  // <plus> </plus>
 #include "plus/rainbow/rainbow.h"      // <plus> research/255 </plus>
+#include "plus/lightning/lightning.h"  // <plus> research/401 </plus>
 #include "llworldpassstate.h"           // <plus> research/204: the pass states </plus>
 // <plus> research/204 10 (vk-s4c2): the end of a sky part's draws. LLRHI_PASS_UNITS on: the part keeps
 // its units 0 and 1 (made active as the unbinds would); else the unbinds as before, and in verify the
@@ -214,6 +215,14 @@ static bool use_hdri_sky()
 
 }
 
+// <plus> plus/lightning (research/401): llsettingsvo.cpp asks whether the HDRI sky is the sky now (it is not lit by
+// the flash, so the ambient light is not either)
+bool plusUseHdriSky()
+{
+    return use_hdri_sky();
+}
+// </plus>
+
 void LLDrawPoolWLSky::renderSkyHazeDeferred(const LLVector3& camPosLocal, F32 camHeightLocal) const
 {
     if (!gSky.mVOSkyp)
@@ -284,6 +293,10 @@ void LLDrawPoolWLSky::renderSkyHazeDeferred(const LLVector3& camPosLocal, F32 ca
             moisture_level = 0.0f;
         }
         plus::rainbow::bind(*sky_shader, *psky, sky_shader != &gEnvironmentMapProgram && !probe_irradiance_pass());
+        // plus/lightning (research/401): the flash on the sky; none on the HDRI sky (as the rainbow) nor in a
+        // reflection probe's pass (a probe would keep the flash after it is over; the planar passes, drawn
+        // again within a few frames, do show it for that long)
+        plus::lightning::bind(*sky_shader, *psky, sky_shader != &gEnvironmentMapProgram && !plus::lightning::inProbePass());
         // </plus>
 
         sky_shader->uniform1f(LLShaderMgr::MOISTURE_LEVEL, moisture_level);
@@ -683,6 +696,7 @@ void LLDrawPoolWLSky::renderSkyCloudsDeferred(const LLVector3& camPosLocal, F32 
         // plus/rainbow (research/255): the sky's bow over the clouds too (none in an irradiance pass, where
         // the clouds are not drawn, nor on the HDRI sky, which returns above)
         plus::rainbow::bind(*cloudshader, *psky, !probe_irradiance_pass());
+        plus::lightning::bind(*cloudshader, *psky, !plus::lightning::inProbePass()); // research/401: the flash on the clouds too
         const S32 exposure_channel = plus::skyscreen::bind(*cloudshader,
             night_lift > 0.f ? plus::skyscreen::current(psky.get()) : plus::skyscreen::Screen());
         // </plus>

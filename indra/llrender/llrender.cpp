@@ -1819,6 +1819,21 @@ void LLRender::flush()
 
         mCount = 0;
 
+        // <plus> overlay-change-only (research/427): a detached window's picture changed?
+        if (LL_UNLIKELY(mDigest))
+        {
+            const U32 digest_head[3] = { mMode, count, getTexUnit(0)->mCurrTexture };
+            mDigest->update((const U8*)digest_head, sizeof(digest_head));
+            // What moves a picture without changing its vertices (a rotating map): the matrices in force.
+            mDigest->update((const U8*)&mMatrix[MM_MODELVIEW][mMatIdx[MM_MODELVIEW]], sizeof(glm::mat4));
+            mDigest->update((const U8*)&mMatrix[MM_PROJECTION][mMatIdx[MM_PROJECTION]], sizeof(glm::mat4));
+            mDigest->update((const U8*)&mMatrix[MM_TEXTURE0][mMatIdx[MM_TEXTURE0]], sizeof(glm::mat4));
+            mDigest->update((const U8*)mVerticesp.get(), count * sizeof(LLVector4a));
+            mDigest->update((const U8*)mTexcoordsp.get(), count * sizeof(LLVector2));
+            mDigest->update((const U8*)mColorsp.get(), count * sizeof(LLColor4U));
+        }
+        // </plus>
+
         if (mBuffer && !mBufferDataList && LLRHI::immediateRing() && // LLRHI native (research/137 N9)
             flush_to_ring(*this, mMode, count, mVerticesp.get(), mTexcoordsp.get(), mColorsp.get())) // LLRHI native (research/137 N9)
         {

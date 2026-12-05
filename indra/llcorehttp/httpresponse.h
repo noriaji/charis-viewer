@@ -78,6 +78,17 @@ public:
         F64 mSizeDownload;
         F64 mTotalTime;
         F64 mSpeedDownload;
+        // <plus> login timeline (research/397): curl's own phase times, seconds from the start of the transfer
+        // (filled by completeRequest() for every operation; mHavePhases: the five times were read)
+        bool mHavePhases = false;
+        F64 mNameLookup = 0.0;
+        F64 mConnect = 0.0;
+        F64 mAppConnect = 0.0;      // the TLS handshake is done
+        F64 mStartTransfer = 0.0;   // the first response byte
+        F64 mPhaseTotal = 0.0;      // curl's total time
+        F64 mBodyBytes = -1.0;      // the body bytes curl counted (gzip: as received, before decoding); -1: not read
+        S64 mNumConnects = -1;      // new connections this transfer opened: 0 = an old one was reused; -1 unknown
+        // </plus>
     };
 
 

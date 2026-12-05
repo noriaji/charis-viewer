@@ -749,6 +749,7 @@ namespace
         bool skinned = false;
         U8 state = PLACE_NONE;
         LLRHI::SceneRange row;              // the range its row has (chunk SCENE_UNPLACED: none)
+        LLRHI::SceneStreams streams;        // fullbright-diag3 fix: the arrays its pass reads (8 bytes; checked false: not checked)
     };
 
     // A texture transform row's model matrix (the matrix rows pair them):
@@ -942,6 +943,15 @@ namespace
         U32 problems() const override { return mProblems; }
         void collect(U32 view, U32 pass, std::vector<U32>& drawn, std::vector<U32>& bounded_out) override;
         std::string takeStats(U32 frames) override;
+        std::string describeRecord(U32 record) override;   // fullbright-diag (research/419)
+        // fullbright-diag2 (research/419)
+        bool diagRecord(U32 record, DiagRecord& out) override;
+        bool diagTexture(U32 id, DiagTexture& out) override;
+        bool diagPlace(U32 number, DiagPlace& out) override;
+        bool diagVertices(DiagVertices& io) override;
+        // fullbright-diag3 (research/419): the vertex pool's.
+        void diagWatchNumbers(const U32* numbers, U32 count) override { LLVKAttribPool::diagWatch(numbers, count); }
+        std::string diagDropSummary() override { return LLVKAttribPool::diagDropReport(); }
 
         void setBinder(LLVKScene::Binder* binder) { mBinder = binder; }
         void shutdown();
@@ -1561,6 +1571,7 @@ namespace
         info.uv = desc.uv_transform;
         info.pass = desc.pass < LLRHI::SCENE_MAX_PASSES ? desc.pass : 0;     // (the table refuses a pass past them)
         info.skinned = desc.palette != LLRHI::SCENE_NO_PALETTE;
+        info.streams = desc.streams;    // fullbright-diag3 fix
         for (U32 k = 0; k < LLRHI::SceneMaterialDesc::TEXTURES; ++k)
         {
             if (desc.material.textures[k].id >= TEX_SLOTS)
@@ -1606,7 +1617,25 @@ namespace
         range.chunk = place.chunk;
         range.vertex_offset = (S32)place.vertex_base;
         range.first_index = place.index_base + info.first;
-        return (info.attributes & ~place.copied) ? PLACE_ATTRIBUTES : PLACE_OK;
+        if (info.attributes & ~place.copied)
+        {
+            return PLACE_ATTRIBUTES;
+        }
+        // fullbright-diag3 fix (research/419): each array the record reads, copied there as it reads it
+        // (the place may hold another draw's array under a key: the glow's under the colour's location
+        // without the source streams). Not: the place lacks it for this record (the usual way draws
+        // it, and copies it).
+        if (info.streams.checked)
+        {
+            LLVKAttribPool::WantStreams want;
+            want.keys = info.streams.keys;
+            want.color_from_glow = info.streams.color_from_glow;
+            if (!LLVKAttribPool::streamsServed(place, want))
+            {
+                return PLACE_ATTRIBUTES;
+            }
+        }
+        return PLACE_OK;
     }
 
     void Scene::setState(RecordInfo& info, U8 state)
@@ -5449,6 +5478,8 @@ namespace
                     // research/206 5c: LLVertexBuffer's TYPE_TEXCOORD0 (vec2) and TYPE_COLOR (4 bytes), which the
                     // masks' programs read (so their records' places hold them); no colors: white, as a packet's.
                     bucket.texcoords = LLVKAttribPool::streamBuffer(chunk, 2, 8);
+                    // (key 6: the colour array; with the source streams the glow array a colour attribute
+                    // may read is under its own key, 7: fullbright-diag3 fix)
                     bucket.colors = LLVKAttribPool::streamBuffer(chunk, 6, 4);
                     if (!bucket.texcoords)
                     {
@@ -5701,6 +5732,205 @@ namespace
         mBroken = true;
         mDrawing = false;
         mExpandReady = false;
+    }
+
+    // fullbright-diag (research/419): reading only. Its place as its row has it and as the
+    // pool has it now (a row whose range differs from the place now, or a record not
+    // PLACE_OK, is drawn from what the row says), its row in the table (bucket, matrix rows,
+    // material row, flags, bounds), its material row's texture numbers and the bindless slots
+    // the table gives them (0: the white stand-in), and its texture transform row's words.
+    std::string Scene::describeRecord(U32 record)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+        own("a record described");
+        if (mOwnedByThread)
+        {
+            return "backend: tables held by the render thread";     // not taken back (another thread, inside a stream, a pass not run)
+        }
+        std::ostringstream out;
+        const auto it = mInfos.find(record);
+        if (it == mInfos.end())
+        {
+            out << "backend: record " << record << " not known";
+            return out.str();
+        }
+        const RecordInfo& info = it->second;
+        LLRHI::SceneRange now;
+        const U8 state_now = resolvePlace(info, now);
+        auto place_name = [](U8 state) { return state < PLACE_STATES ? PLACE_NAMES[state] : "?"; };
+        LLVKAttribPool::NumberPlace place;
+        const bool has_place = info.number && placeOf(info.number, place);
+        out << "backend: state " << place_name(info.state) << " (now " << place_name(state_now)
+            << (same_range(now, info.row) ? ", row range same" : ", row range DIFFERS") << ")"
+            << ", number " << info.number << " first " << info.first << " count " << info.count
+            << ", reads 0x" << std::hex << info.attributes << " copied 0x" << (has_place ? place.copied : 0u) << std::dec
+            << ", row chunk " << info.row.chunk << " voff " << info.row.vertex_offset << " first " << info.row.first_index
+            << ", group " << info.group << " undrawable "
+            << (info.group < mGroupUndrawable.size() ? mGroupUndrawable[info.group] : 0u);
+        const U32 slot = mTable.slotOf(record);
+        if (slot == LLVKSceneTable::NONE)
+        {
+            out << ", no table slot";
+            return out.str();
+        }
+        const LLVKSceneTable::Record& r = static_cast<const LLVKSceneTable::Record*>(mTable.rows(LLVKSceneTable::TABLE_RECORDS))[slot];
+        out << ", slot " << slot << " bucket " << r.bucket;
+        if (r.bucket < mTable.bucketSpan())
+        {
+            const LLVKSceneTable::BucketKey& key = mTable.bucketKey(r.bucket);
+            out << " (pass " << key.pass << " format 0x" << std::hex << key.format << std::dec << " chunk " << key.chunk
+                << (key.index32 ? " i32" : " i16") << ")";
+        }
+        out << ", transform " << r.transform << " uv " << r.uv_transform << " material " << r.material << " flags 0x" << std::hex
+            << r.flags << std::dec << ", lo " << r.lo[0] << "," << r.lo[1] << "," << r.lo[2] << " hi " << r.hi[0] << "," << r.hi[1]
+            << "," << r.hi[2] << ", indices " << r.index_count << " from " << r.first_index << " voff " << r.vertex_offset;
+        const U32 materials = mTable.rowSpan(LLVKSceneTable::TABLE_MATERIALS);
+        if (r.material < materials)
+        {
+            const LLRHI::SceneMaterialDesc& m =
+                static_cast<const LLRHI::SceneMaterialDesc*>(mTable.rows(LLVKSceneTable::TABLE_MATERIALS))[r.material];
+            out << ", textures";
+            for (U32 k = 0; k < LLRHI::SceneMaterialDesc::TEXTURES; ++k)
+            {
+                const U32 id = m.textures[k].id;
+                out << " " << id << ":" << (id && id < TEX_SLOTS ? mTexSlots[id] : LLVKBindless::WHITE_SLOT) << "/s" << m.samplers[k];
+            }
+        }
+        const U32 uvs = mTable.rowSpan(LLVKSceneTable::TABLE_UV);
+        if (r.uv_transform && r.uv_transform < uvs)
+        {
+            const LLVKSceneTable::Transform& t = static_cast<const LLVKSceneTable::Transform*>(mTable.rows(LLVKSceneTable::TABLE_UV))[r.uv_transform];
+            out << ", uv row";
+            for (U32 k = 0; k < 16; ++k)
+            {
+                out << " " << t.m[k];
+            }
+        }
+        return out.str();
+    }
+
+    // fullbright-diag2 (research/419): reading only, as describeRecord.
+    bool Scene::diagRecord(U32 record, DiagRecord& out)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+        own("a record checked");
+        out = DiagRecord();
+        const auto it = mInfos.find(record);
+        if (mOwnedByThread || it == mInfos.end())
+        {
+            return false;
+        }
+        const RecordInfo& info = it->second;
+        LLRHI::SceneRange now;
+        out.state = info.state;
+        out.state_now = resolvePlace(info, now);
+        out.row_same = same_range(now, info.row);
+        out.attributes = info.attributes;
+        LLVKAttribPool::NumberPlace place;
+        out.copied = info.number && placeOf(info.number, place) ? place.copied : 0u;
+        out.number = info.number;
+        const U32 slot = mTable.slotOf(record);
+        if (slot == LLVKSceneTable::NONE)
+        {
+            return true;
+        }
+        const LLVKSceneTable::Record& r = static_cast<const LLVKSceneTable::Record*>(mTable.rows(LLVKSceneTable::TABLE_RECORDS))[slot];
+        out.uv = r.uv_transform;
+        if (r.material < mTable.rowSpan(LLVKSceneTable::TABLE_MATERIALS))
+        {
+            const LLRHI::SceneMaterialDesc& m =
+                static_cast<const LLRHI::SceneMaterialDesc*>(mTable.rows(LLVKSceneTable::TABLE_MATERIALS))[r.material];
+            for (U32 k = 0; k < LLRHI::SceneMaterialDesc::TEXTURES; ++k)
+            {
+                out.textures[k] = m.textures[k].id;
+            }
+        }
+        return true;
+    }
+
+    bool Scene::diagTexture(U32 id, DiagTexture& out)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+        own("a texture number checked");
+        out = DiagTexture();
+        if (mOwnedByThread || !id || id >= TEX_SLOTS || mTexSlots.size() < TEX_SLOTS)
+        {
+            return false;
+        }
+        const U32 table_slot = mTexSlots[id];
+        if (!mBinder || !mBinder->diagTexture(id, table_slot, out))
+        {
+            out = DiagTexture();
+            out.table_slot = table_slot;
+        }
+        return true;
+    }
+
+    bool Scene::diagPlace(U32 number, DiagPlace& out)
+    {
+        out = DiagPlace();
+        LLVKAttribPool::NumberDiag d;
+        if (!number || !LLVKAttribPool::numberDiag(number, d))
+        {
+            return false;
+        }
+        out.placed = d.placed;
+        out.vertex_buffer = d.vertex_buffer;
+        out.index_buffer = d.index_buffer;
+        out.vertices_written_unseen = d.vertices_written_unseen;
+        out.indices_written_unseen = d.indices_written_unseen;
+        out.overflow = d.overflow;
+        out.copied_count = d.copied_count;
+        out.writes = d.writes;
+        return true;
+    }
+
+    // The batch's vertices in the tracker's copy of the GL buffer (what GL has now), at most
+    // 4096 of them: colours whose RGB (or alpha) are 0, positions or UVs not finite, UVs past
+    // 1e4, texture indices (the positions' w) not 0.
+    bool Scene::diagVertices(DiagVertices& io)
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+        io.read = false;
+        io.checked = io.rgb_zero = io.alpha_zero = io.position_nan = io.uv_nan = io.uv_huge = io.index_nonzero = 0;
+        size_t size = 0;
+        const U8* data = io.gl_buffer ? LLVKTracker::bufferContents(io.gl_buffer, size) : nullptr;
+        if (!data)
+        {
+            return false;
+        }
+        const U32 count = llmin(io.count, 4096u);
+        auto inside = [&](U32 offset, U32 stride) { return offset != 0xffffffffu && (U64)offset + (U64)(io.first + count) * stride <= size; };
+        const bool positions = inside(io.position_offset, 16);
+        const bool colors = inside(io.color_offset, 4);
+        const bool uvs = inside(io.uv_offset, 8);
+        for (U32 i = io.first; i < io.first + count; ++i)
+        {
+            if (positions)
+            {
+                F32 v[4];
+                memcpy(v, data + io.position_offset + (size_t)i * 16, sizeof(v));
+                io.position_nan += (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) ? 1 : 0;
+                io.index_nonzero += io.texture_index && v[3] != 0.f ? 1 : 0;
+            }
+            if (colors)
+            {
+                const U8* c = data + io.color_offset + (size_t)i * 4;
+                io.rgb_zero += (!c[0] && !c[1] && !c[2]) ? 1 : 0;
+                io.alpha_zero += !c[3] ? 1 : 0;
+            }
+            if (uvs)
+            {
+                F32 t[2];
+                memcpy(t, data + io.uv_offset + (size_t)i * 8, sizeof(t));
+                const bool finite = std::isfinite(t[0]) && std::isfinite(t[1]);
+                io.uv_nan += finite ? 0 : 1;
+                io.uv_huge += finite && (std::fabs(t[0]) > 1e4f || std::fabs(t[1]) > 1e4f) ? 1 : 0;
+            }
+        }
+        io.checked = count;
+        io.read = true;
+        return true;
     }
 
     std::string Scene::takeStats(U32 frames)

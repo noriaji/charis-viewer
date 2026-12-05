@@ -4,11 +4,11 @@
      stays as it is (the ledger's source for tools/ui-parity-diff.py); this page has all it does (name, control_name,
      functions, strings, choices, ranges) in the psui look (charis-ui-style, plus/prefscharis/prefs_tab_template.xml).
      The plus rows are Charis's own pages now: panel_plus_prefs_update_check.xml, panel_plus_prefs_import_settings.xml,
-     panel_plus_prefs_slurl_handler.xml (their C++ classes as before).
+     panel_plus_prefs_slurl_handler.xml (their C++ classes as before), and the media parts button (panel_plus_prefs_mediapack.xml).
      Height of the list (1080 base): 10 + Network title 40 + bandwidth 31 + port 30 + 10
      + Web title 40 + browser choice 3 x 30 + Javascript 30 + 10
      + the release-notes check 30 + the update check 30 + 4 + how updates go in 33 + 10
-     + Proxy title 40 + proxy button 40 + 6 + import button 40 + 10 + the SLURL rows 129 + 14 = 677 (scrolls in 515).
+     + Proxy title 40 + proxy button 40 + 6 + import button 40 + 10 + the SLURL rows 129 + 10 + the media parts button 40 + 14 = 723 (scrolls in 515).
      The update check's rows are hidden while PlusUpdateCheckURL is empty; its class moves the rows under it up by
      77 then (plus/updatecheck UpdateCheckPanel: its siblings in this list), so the list ends 77 short.
      The official Software updates title, drop-down and Beta check are not here (removed 2026-11-13; unused). Without an
@@ -48,7 +48,7 @@
              name="setup_scroll_panel"
              background_visible="false"
              follows="left|top"
-             height="677"
+             height="723"
              layout="topleft"
              left="0"
              mouse_opaque="false"
@@ -284,6 +284,16 @@
                  left="14"
                  top="534"
                  width="529" />
+                <!-- The media parts (browser, music and video) window (plus/mediapack, research/415 3.1.1) -->
+                <panel
+                 name="plus_mediapack_open_row"
+                 filename="panel_plus_prefs_mediapack.xml"
+                 follows="left|top"
+                 height="40"
+                 layout="topleft"
+                 left="14"
+                 top="673"
+                 width="360" />
             </panel>
         </scroll_container>
     </plus_ps_box>

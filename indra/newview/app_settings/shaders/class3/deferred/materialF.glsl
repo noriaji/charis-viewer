@@ -69,6 +69,7 @@ uniform vec4 materialize_params;
 uniform vec4 materialize_color;
 void materializeClip(vec3 pos, vec4 plane, vec4 params);
 vec4 materializeEdge(vec3 pos, vec4 plane, vec4 params, vec3 color);
+uniform vec3  plus_light_factors; // physlight (research/416 s31): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too)
 vec4 materializeLegacyAlbedo(vec4 albedo, vec4 edge);
 // </plus>
 vec4 encodeNormal(vec3 n, float env, float gbuffer_flag);
@@ -116,6 +117,9 @@ uniform vec3 light_diffuse[8];
 
 float getAmbientClamp();
 void waterClip(vec3 pos);
+vec2 calcDistanceAttenuation(float distance, float falloff, float reach_m); // <plus> physlight (research/417) </plus>
+vec3 capPhysicalLight(vec3 light_value); // <plus> physlight (research/417) </plus>
+uniform float physical_light; // <plus> physlight (research/417) </plus>
 
 vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 npos, vec3 diffuse, vec4 spec, vec3 v, vec3 n, vec4 lp, vec3 ln, float la, float fa, float is_pointlight, inout float glare, float ambiance)
 {
@@ -147,6 +151,15 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 npos, vec3 diffuse, vec4 spe
         float dist_atten = clamp(1.0 - (dist - 1.0*(1.0 - fa)) / fa, 0.0, 1.0);
         dist_atten *= dist_atten;
         dist_atten *= 2.0f;
+        // <plus> physlight (research/417): the window and the inverse square (physical_light 0: as above, inv_sq 1)
+        float inv_sq = 1.0;
+        if (physical_light > 0.5)
+        {
+            vec2 phys = calcDistanceAttenuation(dist, fa - 1.0, inverted_la);
+            dist_atten = phys.x;
+            inv_sq = phys.y;
+        }
+        // </plus>
 
         if (dist_atten <= 0.0)
         {
@@ -166,7 +179,7 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 npos, vec3 diffuse, vec4 spe
         if (da >= 0)
         {
             lit = clamp(da * dist_atten, 0.0, 1.0);
-            col = lit * light_col * diffuse;
+            col = lit * light_col * diffuse * inv_sq; // <plus> physlight (research/417) </plus>
             amb_da += (da*0.5 + 0.5) * ambiance;
         }
         amb_da += (da*da*0.5 + 0.5) * ambiance;
@@ -192,7 +205,7 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 npos, vec3 diffuse, vec4 spe
             if (nh > 0.0)
             {
                 float scol = fres*texture(lightFunc, vec2(nh, spec.a)).r*gt / (nh*da);
-                vec3 speccol = lit*scol*light_col.rgb*spec.rgb;
+                vec3 speccol = lit*scol*light_col.rgb*spec.rgb*inv_sq; // <plus> physlight (research/417) </plus>
                 speccol = clamp(speccol, vec3(0), vec3(1));
                 col += speccol;
 
@@ -203,8 +216,9 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 npos, vec3 diffuse, vec4 spe
             }
         }
     }
+    col = capPhysicalLight(col); // <plus> physlight (research/417): held under physical units (RGBA16F), as it was when not </plus>
     float final_scale = 1.0;
-    if (classic_mode > 0)
+    if (classic_mode > 0 && physical_light < 0.5) // <plus> physlight (research/417) </plus>
         final_scale = 0.9;
     return max(col * final_scale, vec3(0.0, 0.0, 0.0));
 }
@@ -580,6 +594,8 @@ void main()
     // lines) glows, in the emissive target (softenLightF.glsl adds it to legacy faces) or, without
     // one, as fullbright albedo. Not in the blended path above (alpha is not banded).
     vec4 materialize_edge = materializeEdge(vary_position, materialize_plane, materialize_params, materialize_color.rgb);
+    // physlight (research/416 s31): the band is lit on the screen as C++ made it (divided by effectiveExposure(), the ratio in it); the G-buffer's emission is times the main light's factor in softenLightF/pbrBaseLight, so it is divided out here
+    materialize_edge.rgb /= 1.0 + plus_light_factors.y;
 #if defined(HAS_EMISSIVE)
     frag_data[3].rgb += materialize_edge.rgb;
 #else

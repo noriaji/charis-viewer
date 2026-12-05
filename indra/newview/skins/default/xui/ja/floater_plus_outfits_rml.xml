@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="plus_outfits" title="容姿">
+  <string name="tab_mine">マイ容姿</string>
+  <string name="tab_worn">着用中</string>
+  <string name="filter_hint">容姿を絞り込む</string>
+  <string name="opt_expand">すべて開く</string>
+  <string name="opt_collapse">すべて閉じる</string>
+  <string name="opt_fav">お気に入りを先頭</string>
+  <string name="opt_folders">フォルダ</string>
+  <string name="opt_whole">全体を表示</string>
+  <string name="tip_opt_fav">お気に入りの容姿を先頭に並べます。</string>
+  <string name="tip_opt_folders">マイ容姿のフォルダを入れ子で表示します。</string>
+  <string name="tip_opt_whole">絞り込み中、当てはまる容姿の中身をすべて表示します（オフ: 当てはまる物だけ）。</string>
+  <string name="act_wear">着る</string>
+  <string name="act_add">追加</string>
+  <string name="act_takeoff">外す</string>
+  <string name="act_edit">編集</string>
+  <string name="act_menu">その他</string>
+  <string name="worn_takeoff">外す</string>
+  <string name="worn_edit">編集</string>
+  <string name="worn_save">保存</string>
+  <string name="worn_saveas">名前を付けて保存…</string>
+  <string name="rml_unavailable">セーフモードでは RmlUi を使いません。</string>
+  <string name="rml_failed">ページを読み込めませんでした（理由はログにあります）。設定 PlusRmlUiWindows をオフにして再起動すると、今までの窓になります。</string>
+</floater>

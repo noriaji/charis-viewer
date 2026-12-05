@@ -123,7 +123,7 @@ namespace plus::psui::style
             LLColor4 CONV_OWN_TEXT           = rgb(0xacb7c6);
             LLColor4 CONV_SYSTEM_TEXT        = rgb(0x8e98a2);
             LLColor4 PANEL_BG                = rgb(0x0f1622);
-            LLColor4 FIELD_BG                = rgb(0x0c121b);
+            LLColor4 FIELD_BG                = rgb(0x1d2838);
             LLColor4 FIELD_BORDER            = rgb(0x343b48);
             LLColor4 SELECTION_BG            = rgb(0x1a4172);
             LLColor4 HOVER_BG                = rgb(0xffffff, 0.05f);
@@ -158,6 +158,11 @@ namespace plus::psui::style
             LLColor4 TL_SMOOTH               = rgb(0x6594c6);
             LLColor4 TL_LINEAR               = rgb(0x606972);
             LLColor4 TL_FAIL                 = rgb(0xe2524a);
+            LLColor4 INV_FOLDER_TAB          = rgb(0xf0a81a);
+            LLColor4 INV_FOLDER_BODY         = rgb(0xfcc738);
+            LLColor4 INV_FOLDER_FRONT        = rgb(0xffdb6b);
+            LLColor4 INV_FOLDER_FRAME        = rgb(0xffffff, 0.9f);
+            LLColor4 INV_FOLDER_STAR         = rgb(0x1a1f2e, 0.8f);
         };
         inline Colors colors;
     }
@@ -400,7 +405,7 @@ namespace plus::psui::style
 
     // ---- 22. the names the XUI windows use (colors.xml Ps*; besides PsGround, PsTextWhite ... PsAccent of 0.) ----
     inline const LLColor4& PANEL_BG                = detail::colors.PANEL_BG;   // a flat panel inside a window (the window draws the gradient itself)
-    inline const LLColor4& FIELD_BG                = detail::colors.FIELD_BG;   // a box to type in
+    inline const LLColor4& FIELD_BG                = detail::colors.FIELD_BG;   // a box to type in (every input box: lighter than the panel behind it)
     inline const LLColor4& FIELD_BORDER            = detail::colors.FIELD_BORDER;
     inline const LLColor4& SELECTION_BG            = detail::colors.SELECTION_BG;   // the chosen row of a list (a highlighted menu item is HIGHLIGHT_BG)
     inline const LLColor4& HOVER_BG                = detail::colors.HOVER_BG;   // a row under the mouse
@@ -486,6 +491,13 @@ namespace plus::psui::style
     constexpr F32 TL_HANDLE_RADIUS                  = 3.f;   // the playhead's handle on the ruler
     constexpr F32 TL_LABEL_PAD                      = 6.f;
     constexpr F32 TL_DOT_RADIUS                     = 3.5f;   // the "regenerating is advised" dot
+
+    // ---- 30. the inventory gallery's folder with a picture (plus/invthumbtip: a simple folder around the picture; not in the picture) ----
+    inline const LLColor4& INV_FOLDER_TAB          = detail::colors.INV_FOLDER_TAB;
+    inline const LLColor4& INV_FOLDER_BODY         = detail::colors.INV_FOLDER_BODY;
+    inline const LLColor4& INV_FOLDER_FRONT        = detail::colors.INV_FOLDER_FRONT;
+    inline const LLColor4& INV_FOLDER_FRAME        = detail::colors.INV_FOLDER_FRAME;
+    inline const LLColor4& INV_FOLDER_STAR         = detail::colors.INV_FOLDER_STAR;
 
     // ---- fonts (the official sizes nearest to the picture's: research/221 "文字") -------------
     constexpr FontSpec FONT_TITLE                   = { "Huge",   0 };   // headings of the left panel (20 px)

@@ -1,0 +1,19 @@
+<rml>
+<!-- The media parts chip at the bottom right (plus/mediapack/mediapackui.cpp Chip, research/415 3.2). The ids the C++ uses: text
+     (the words and, as its tool tip, the explanation: put in by the code), btn_act (its word is the code's), btn_x, bar / fill
+     (a download or an unpack's progress). The words "[[tip_close]]" are panel_plus_mediapack_chip.xml's. -->
+<head>
+    <link type="text/rcss" href="charis_tokens.rcss"/>
+    <link type="text/rcss" href="charis.rcss"/>
+</head>
+<body class="bare">
+    <div class="mp-bar mp-chip">
+        <div class="mp-row">
+            <div id="text" class="mp-text"></div>
+            <button id="btn_act" class="hidden"></button>
+            <button id="btn_x" class="mp-x hidden" title="[[tip_close]]">&#215;</button>
+        </div>
+        <div id="bar" class="mp-progress hidden"><div id="fill"></div></div>
+    </div>
+</body>
+</rml>

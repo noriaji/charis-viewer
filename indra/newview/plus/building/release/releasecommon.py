@@ -67,6 +67,137 @@ PDBS = (('newview/<cfg>/secondlife-bin.pdb', '<exe>'),
 # In the file list: what a release leaves out (developer-only), the shader bundle (made
 # after the packaging step, from this exe), and the fewest files a sound list names.
 DEVELOPER_ONLY = ('tracy-profiler.exe', 'llplugin/media_plugin_example.dll')
+# The media plugin packs (research/415): everything of the packaging step's list under llplugin/ is not in the zip,
+# the Setup.exe or the update package; make-media-pack.py makes it into two packs, the browser (CEF) and the stream
+# (VLC) one, that the viewer fetches when the user agrees. slplugin.exe (the launcher, at the top) and licenses/ stay.
+MEDIA_PACK_DIR = 'llplugin/'
+MEDIA_PACK_KINDS = ('browser', 'stream')
+MEDIA_PACK_STREAM = ('llplugin/plugins/', 'llplugin/libvlc.dll', 'llplugin/libvlccore.dll', 'llplugin/media_plugin_libvlc.dll')
+
+
+def media_pack_kind(rel):
+    """'browser' or 'stream' for a file under llplugin/ (the stream pack: the VLC parts), None for any other file."""
+    if not rel.startswith(MEDIA_PACK_DIR):
+        return None
+    return 'stream' if any(rel == s or (s.endswith('/') and rel.startswith(s)) for s in MEDIA_PACK_STREAM) else 'browser'
+
+
+# What the viewer (plus/mediapack) holds, burnt in, about the packs: packtable.cpp's kPackTable rows and packspec.h's
+# VIEWER_PLUGIN_ABI. read_pack_table() reads them from a checkout; pack_table_problems() says what is wrong with the rows for a release.
+MEDIAPACK_DIR = os.path.join('indra', 'newview', 'plus', 'mediapack')
+PACK_OWNER = 'noriaji'               # the only account the packs may be fetched from
+PACK_MAX_FILES = 4096                # core's limit (parsePackOk)
+PACK_NEEDED = {'browser': ('llplugin/media_plugin_cef.dll', 'llplugin/dullahan_host.exe', 'llplugin/libcef.dll',
+                           'llplugin/locales/ja.pak'),
+               'stream': ('llplugin/media_plugin_libvlc.dll', 'llplugin/libvlc.dll', 'llplugin/libvlccore.dll')}
+PACK_NEEDED_PREFIX = {'stream': 'llplugin/plugins/'}   # and at least one file under it (the VLC plugins)
+PACK_LICENSES = {'browser': ('CEF_LICENSE.txt',), 'stream': ('vlc.txt',)}   # the texts each pack carries, llplugin/licenses/<name>
+PACK_ROW_RE = re.compile(
+    r'\{\s*Kind::(Browser|Stream)\s*,\s*(VIEWER_PLUGIN_ABI|[0-9]+)\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*([0-9]+)[uUlL]*\s*,'
+    r'\s*"([^"]*)"\s*,\s*(nullptr|[A-Za-z_][A-Za-z0-9_]*)\s*,\s*(?:0|std::size\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))\s*,\s*([0-9]+)\s*\}')
+PACK_FILES_RE = re.compile(r'PackFile\s+([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*\]\s*=\s*\{(.*?)\}\s*;', re.S)
+PACK_FILE_RE = re.compile(r'\{\s*"([^"]*)"\s*,\s*([0-9]+)[uUlL]*\s*\}')
+PACK_URL_RE = re.compile(r'https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/releases/download/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)',
+                         re.ASCII)
+PACK_NAME_RE = re.compile(r'charis-media-(browser|stream)-abi([0-9]+)-[A-Za-z0-9][A-Za-z0-9._-]*\.zip', re.ASCII)
+
+
+def pack_rel_ok(name):
+    """The viewer's validRelPath (plus/mediapack/packspec.h): checked_rel, and also plain ASCII only (no control
+    character, nothing above 0x7e), none of * ? " < > |, at most 240 bytes."""
+    if len(name) > 240 or any(ord(c) < 0x20 or ord(c) >= 0x7f or c in '*?"<>|' for c in name):
+        return False
+    try:
+        checked_rel(name, 'pack')
+    except FileListError:
+        return False
+    return True
+
+
+def read_pack_table(source):
+    """(abi, rows) from the checkout: abi = VIEWER_PLUGIN_ABI of packspec.h (None when not found); rows = [dict(kind, abi,
+    url, file_name, size, sha256, files = [(path, size)] or None, approx_mb)] in the order of kPackTable. ([], ...) when
+    plus/mediapack has no packtable.cpp."""
+    folder = os.path.join(source, MEDIAPACK_DIR)
+    abi = None
+    spec = os.path.join(folder, 'packspec.h')
+    if os.path.isfile(spec):
+        m = re.search(r'VIEWER_PLUGIN_ABI\s*=\s*([0-9]+)\s*;', read_text(spec))
+        abi = int(m.group(1)) if m else None
+    table = os.path.join(folder, 'packtable.cpp')
+    if not os.path.isfile(table):
+        return abi, []
+    raw = read_text(table)
+    # A commented-out row is not a row; the strings stay (a URL holds //).
+    text = re.sub(r'("(?:[^"\\\n]|\\.)*")|/\*.*?\*/|//[^\n]*', lambda m: m.group(1) or ' ', raw, flags=re.S)
+    arrays = {m.group(1): [(f.group(1), int(f.group(2))) for f in PACK_FILE_RE.finditer(m.group(2))]
+              for m in PACK_FILES_RE.finditer(text)}
+    rows = []
+    for m in PACK_ROW_RE.finditer(text):
+        rows.append({'kind': m.group(1).lower(), 'abi': abi if m.group(2) == 'VIEWER_PLUGIN_ABI' else int(m.group(2)),
+                     'url': m.group(3), 'file_name': m.group(4), 'size': int(m.group(5)), 'sha256': m.group(6),
+                     'files': arrays.get(m.group(7)), 'files_name': m.group(7), 'size_name': m.group(8),
+                     'approx_mb': int(m.group(9)), 'test_table': 'NOT FOR PUBLISHING' in raw})
+    return abi, rows
+
+
+def pack_table_problems(source):
+    """What stops a release from pointing at these packs (a list of sentences; empty = every pack row is filled in and
+    well formed). Static: nothing is fetched. A row that is not filled in (size 0) is a problem: a release without
+    the packs has no browser."""
+    abi, rows = read_pack_table(source)
+    if abi is None:
+        return ['no VIEWER_PLUGIN_ABI in %s' % os.path.join(MEDIAPACK_DIR, 'packspec.h')]
+    kinds = [r['kind'] for r in rows]
+    problems = []
+    if sorted(kinds) != sorted(MEDIA_PACK_KINDS):
+        problems.append('kPackTable has the rows %s, not one of each of %s (in %s)' % (kinds, list(MEDIA_PACK_KINDS), 'packtable.cpp'))
+    for r in rows:
+        k = r['kind']
+        where = 'kPackTable %s' % k
+        if r['abi'] != abi:
+            problems.append('%s: abi %s, VIEWER_PLUGIN_ABI is %d' % (where, r['abi'], abi))
+        if r['size'] <= 0 or not r['url'] or not r['file_name']:
+            problems.append('%s is not filled in (size 0 or no url or file name): the pack is not published' % where)
+            continue
+        if not re.fullmatch(r'[0-9a-f]{64}', r['sha256']):
+            problems.append('%s: sha256 is not 64 lower case hex digits' % where)
+        m = PACK_URL_RE.fullmatch(r['url'])
+        if not m:
+            problems.append('%s: url is not https://github.com/<owner>/<repo>/releases/download/<tag>/<file>' % where)
+        else:
+            if m.group(1) != PACK_OWNER:
+                problems.append('%s: url owner is %s, only %s' % (where, m.group(1), PACK_OWNER))
+            if m.group(4) != r['file_name']:
+                problems.append('%s: file name %s is not the end of the url (%s)' % (where, r['file_name'], m.group(4)))
+        n = PACK_NAME_RE.fullmatch(r['file_name'])
+        if not n or n.group(1) != k or int(n.group(2)) != abi:
+            problems.append('%s: file name %s is not charis-media-%s-abi%d-<version>.zip' % (where, r['file_name'], k, abi))
+        if r['test_table']:
+            problems.append('%s: packtable.cpp says NOT FOR PUBLISHING (made by make-media-pack.py --source-dir)' % where)
+        files = r['files']
+        if not files:
+            problems.append('%s: no file list' % where)
+            continue
+        if r['size_name'] != r['files_name']:
+            problems.append('%s: the row names the file array %s but std::size(%s)' % (where, r['files_name'], r['size_name']))
+        names = [f for f, _ in files]
+        if len(files) > PACK_MAX_FILES:
+            problems.append('%s: %d files (at most %d)' % (where, len(files), PACK_MAX_FILES))
+        for f in names:
+            if not f.startswith(MEDIA_PACK_DIR) or not pack_rel_ok(f):
+                problems.append('%s: %r is not a plain path under %s' % (where, f, MEDIA_PACK_DIR))
+        if len({f.lower() for f in names}) != len(names):
+            problems.append('%s: names that differ only in case, or twice' % where)
+        problems += ['%s: no %s in the file list' % (where, f) for f in PACK_NEEDED[k] if f not in names]
+        prefix = PACK_NEEDED_PREFIX.get(k)
+        if prefix and not any(f.startswith(prefix) for f in names):
+            problems.append('%s: no file under %s' % (where, prefix))
+        problems += ['%s: no %s in the file list' % (where, MEDIA_PACK_DIR + 'licenses/' + f) for f in PACK_LICENSES[k]
+                     if MEDIA_PACK_DIR + 'licenses/' + f not in names]
+    return problems
+
+
 BUNDLE_DIR = 'app_settings/vk_shader_bundle/'
 BUNDLE_FILES = (BUNDLE_DIR + 'shaders.vkb', BUNDLE_DIR + 'pipeline_keys_seed.bin')
 MIN_FILES = 1000       # the list has several thousand files; fewer means the package step went wrong

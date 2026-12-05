@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Media parts (plus/mediapack, research/415 3): the texts that the code composes, as <string>s of a panel that is never
+  shown (plus::psui::StringsPanel; mediapacktext.cpp). The windows' own static words are in their own XML files
+  (panel_plus_mediapack_band.xml, _chip.xml, floater_plus_mediapack.xml).
+  Arguments: [WHAT] "the browser" / "music and video" / "the browser and music/video", [SIZE] whole MB, [NAME] a pack's
+  name, [PERCENT] / [DONE] / [TOTAL] a download's progress, [WHY] the words of why_*.
+-->
+<panel
+ name="plus_mediapack_strings"
+ layout="topleft"
+ height="10"
+ width="10">
+    <string name="what_browser">the browser</string>
+    <string name="what_stream">music and video</string>
+    <string name="what_both">the browser and music/video</string>
+    <string name="kind_browser">Browser</string>
+    <string name="kind_stream">Music and video</string>
+    <string name="pack_name">[NAME] (about [SIZE] MB)</string>
+
+    <string name="st_unavailable">Not available in this version</string>
+    <string name="st_shipped">Included with this viewer</string>
+    <string name="st_notinstalled">Not installed</string>
+    <string name="st_queued">Waiting for its turn</string>
+    <string name="st_waiting">Another Charis Viewer is getting it</string>
+    <string name="st_downloading">Downloading [PERCENT]% ([DONE]/[TOTAL] MB)</string>
+    <string name="st_verifying">Checking the download...</string>
+    <string name="st_extracting">Putting it in place [PERCENT]%</string>
+    <string name="st_ready">Installed</string>
+    <string name="st_failed">Failed: [WHY]</string>
+    <string name="st_corrupt">A file may be damaged</string>
+    <string name="st_removing">Removing...</string>
+    <string name="why_network">the connection failed</string>
+    <string name="why_size">the file is bigger than expected</string>
+    <string name="why_hash">the file is not the expected one</string>
+    <string name="why_disk">the disk could not be written</string>
+    <string name="why_archive">the archive is not as expected</string>
+    <string name="why_busy">something still uses it; close other Charis Viewers and try again</string>
+    <string name="why_other">an error (the log has the details)</string>
+    <string name="refused">Could not start it now. Try again in a moment.</string>
+
+    <string name="band_ask">Get the parts for [WHAT] (about [SIZE] MB)? They are fetched once from github.com and can be removed any time.</string>
+    <string name="band_update">The parts for [WHAT] have a new version (about [SIZE] MB). Get it?</string>
+    <string name="band_retry">The parts for [WHAT] could not be fetched or are damaged. Get them again (about [SIZE] MB)?</string>
+    <string name="band_hint">Tired of being asked? "Do not ask again" stops it.</string>
+    <string name="band_row">[NAME] (about [SIZE] MB)</string>
+
+    <string name="chip_offer">Get the parts for [WHAT] (about [SIZE] MB)?</string>
+    <string name="chip_need_stream">Music and video play once their part is installed (about [SIZE] MB).</string>
+    <string name="chip_get">Get</string>
+    <string name="chip_cancel">Cancel</string>
+    <string name="chip_retry">Try again</string>
+    <string name="chip_reget">Get again</string>
+    <string name="chip_tip_progress">The parts are fetched in the background; you can go on using the viewer. Cancel throws away what came so far.</string>
+    <string name="chip_tip_problem">The part could not be put in, or it is damaged. It can also be handled in Preferences > Setup, Media parts. x hides this.</string>
+    <string name="chip_tip_offer">Fetched once from github.com; can be removed any time. x hides this.</string>
+    <string name="chip_tip_need">Parcel music and video need this part. x hides this.</string>
+
+    <string name="g_title_window">The browser part is not installed</string>
+    <string name="g_body_window">This window needs the browser part (about [SIZE] MB). It is fetched once from github.com and can be removed any time.</string>
+    <string name="g_title_login">The news here needs the browser part</string>
+    <string name="g_body_login">You can log in without it. The part is about [SIZE] MB, fetched once from github.com.</string>
+    <string name="g_title_tos">Showing the terms needs the browser part</string>
+    <string name="g_body_tos">Get the part (about [SIZE] MB) to read the terms here, or open them in your web browser, read them, and then tick the box below.</string>
+    <string name="g_get">Get it</string>
+    <string name="g_get_tos">Get it and show</string>
+    <string name="g_retry">Try again</string>
+    <string name="g_reget">Get again</string>
+    <string name="g_open">Open in my web browser</string>
+    <string name="g_open_tos">Open the terms in my web browser</string>
+    <string name="g_cancel">Cancel</string>
+
+    <string name="s_get">Get</string>
+    <string name="s_retry">Try again</string>
+    <string name="s_reget">Get again</string>
+</panel>

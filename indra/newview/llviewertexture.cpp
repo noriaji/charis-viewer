@@ -2177,6 +2177,15 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
     }
 }
 
+// <plus> invthumbtip: a thumbnail that is only drawn small: every user of it gave a known draw size below the largest.
+// (The official users of BOOST_THUMBNAIL give the largest size; the icons are not touched.)
+static bool plus_thumbnail_drawn_small(U32 boost_level, S32 known_width, S32 known_height)
+{
+    return boost_level == LLGLTexture::BOOST_THUMBNAIL && known_width > 0 && known_height > 0
+        && known_width < MAX_IMAGE_SIZE && known_height < MAX_IMAGE_SIZE;
+}
+// </plus>
+
 // Call with 0,0 to turn this feature off.
 //virtual
 void LLViewerFetchedTexture::setKnownDrawSize(S32 width, S32 height)
@@ -2252,7 +2261,7 @@ void LLViewerFetchedTexture::processTextureStats()
         {
             mDesiredDiscardLevel = 0;
         }
-        else if (mDontDiscard && (mBoostLevel == LLGLTexture::BOOST_ICON || mBoostLevel == LLGLTexture::BOOST_THUMBNAIL))
+        else if (mDontDiscard && (mBoostLevel == LLGLTexture::BOOST_ICON || mBoostLevel == LLGLTexture::BOOST_THUMBNAIL) && !plus_thumbnail_drawn_small(mBoostLevel, mKnownDrawWidth, mKnownDrawHeight)) // <plus> invthumbtip: a thumbnail drawn only small is fetched by its known draw size like any texture </plus>
         {
             if (mFullWidth > MAX_IMAGE_SIZE_DEFAULT || mFullHeight > MAX_IMAGE_SIZE_DEFAULT)
             {
@@ -2413,7 +2422,16 @@ bool LLViewerFetchedTexture::processFetchResults(S32& desired_discard, S32 curre
             {
                 S32 expected_width = mKnownDrawWidth > 0 ? mKnownDrawWidth : DEFAULT_THUMBNAIL_DIMENSIONS;
                 S32 expected_height = mKnownDrawHeight > 0 ? mKnownDrawHeight : DEFAULT_THUMBNAIL_DIMENSIONS;
-                if (mRawImage && (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height))
+                // <plus> invthumbtip: a thumbnail drawn only small was fetched by its known draw size (discard): its
+                // power of two sides are kept (a squashed copy would stay when a larger user comes)
+                // (not when the raw image is to be kept at full size: processTextureStats made the fetch full size, as
+                // the tooltip's picture asks: then the picture is shrunk as before)
+                const bool plus_kept = plus_thumbnail_drawn_small(mBoostLevel, mKnownDrawWidth, mKnownDrawHeight)
+                    && !(mForceToSaveRawImage && mDesiredSavedRawDiscardLevel >= 0)
+                    && mRawImage && !(mRawImage->getWidth() & (mRawImage->getWidth() - 1))
+                    && !(mRawImage->getHeight() & (mRawImage->getHeight() - 1));
+                // </plus>
+                if (mRawImage && !plus_kept && (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height))
                 {
                     // scale oversized icon, no need to give more work to gl
                     // since we got mRawImage from thread worker and image may be in use (ex: writing cache), make a copy

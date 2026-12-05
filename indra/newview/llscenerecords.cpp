@@ -51,6 +51,7 @@
 #include "pipeline.h"
 #include "plus/hairsway/hairsway.h"   // research/219: plusHairSway for a rigged pass's records
 #include "plus/skinsss/skinsss.h"     // research/218 vk-s4b2: the worn objects' groups while skin is marked
+#include "plus/fullbrightdiag/fullbrightdiag.h"   // <plus> fullbright-diag (research/419): LLRHI_SCENE_FULLBRIGHT_DIAG </plus>
 #include "llmeshrepository.h"         // research/219: LLMeshSkinInfo
 #include "llrhiavatar.h"              // research/219: LLRHIAvatar::SLOT_NONE
 #include "llvoavatar.h"               // research/219: the rigged records' palette rows
@@ -660,6 +661,20 @@ namespace
         return pass == LLRenderPass::PASS_ALPHA_MASK || pass == LLRenderPass::PASS_MATERIAL_ALPHA_MASK ||
                pass == LLRenderPass::PASS_NORMMAP_MASK || pass == LLRenderPass::PASS_SPECMAP_MASK ||
                pass == LLRenderPass::PASS_NORMSPEC_MASK || pass == LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK;
+    }
+
+    // fullbright-black (research/419): PASS_FULLBRIGHT (and its rigged map) cut and drawn from the scene's records
+    // after the lighting comes out black at times for some objects (the lanterns' paper, RenderDepthPrePass off;
+    // the usual way, which the pre-pass keeps it on, draws it right). Cut as before by default (the fast way, the
+    // cause is being looked for); LLRHI_SCENE_FULLBRIGHT=off (or 0) keeps it uncut, as the safe way (read once).
+    bool fullbright_kept(U32 pass)
+    {
+        static const bool kept = []()
+        {
+            const char* env = std::getenv("LLRHI_SCENE_FULLBRIGHT");
+            return env && (!strcmp(env, "off") || !strcmp(env, "0"));
+        }();
+        return kept && scope_base(pass) == LLRenderPass::PASS_FULLBRIGHT;
     }
 }
 
@@ -1289,6 +1304,7 @@ bool LLSceneRecords::describe(const LLDrawInfo& info, LLSpatialGroup* group, U32
 
     desc.pass = pass;
     desc.vertex_format = info.mVertexBuffer->getTypeMask();
+    describeStreams(info, pass, desc);  // <plus> fullbright-diag3 fix (research/419) </plus>
     // research/219: a rigged record's joints from its avatar x skin's resident row (the same row
     // whenever asked again); its bounds are its group's (the CPU cull's, by the avatar), and it
     // has no texture list (a list of several is refused above: not an alpha batch).
@@ -1329,6 +1345,11 @@ U64 LLSceneRecords::descHash(const LLRHI::SceneRecordDesc& desc)
     hash_bytes(h, &desc.range.attributes, sizeof(desc.range.attributes));
     hash_bytes(h, &desc.material, sizeof(desc.material));
     hash_bytes(h, &desc.list, sizeof(desc.list));   // research/205 H5 (0 past its count)
+    // <plus> fullbright-diag3 fix: by field (the struct has padding)
+    const U8 streams_flags = (desc.streams.checked ? 1 : 0) | (desc.streams.color_from_glow ? 2 : 0);
+    hash_bytes(h, &streams_flags, 1);
+    hash_bytes(h, &desc.streams.keys, sizeof(desc.streams.keys));
+    // </plus>
     const U8 loose = desc.loose ? 1 : 0;
     hash_bytes(h, &loose, 1);
     hash_bytes(h, desc.lo, sizeof(desc.lo));
@@ -1341,13 +1362,40 @@ U64 LLSceneRecords::descHash(const LLRHI::SceneRecordDesc& desc)
 // buffer has glow: its record as it is (its textures or list, texture and
 // model matrices, place), drawn by renderEmissives' program (what it reads
 // of the buffer). False: no glow record (the loop draws the batch's glow).
-bool LLSceneRecords::describeGlow(const LLRHI::SceneRecordDesc& desc, LLRHI::SceneRecordDesc& glow)
+bool LLSceneRecords::describeGlow(const LLDrawInfo& info, const LLRHI::SceneRecordDesc& desc, LLRHI::SceneRecordDesc& glow)  // <plus> fullbright-diag3 fix: info </plus>
 {
     glow = desc;
     glow.pass = ALPHA_PASS_GLOW;
     glow.range.attributes = passAttributes(ALPHA_PASS_GLOW);
+    describeStreams(info, ALPHA_PASS_GLOW, glow);  // <plus> fullbright-diag3 fix: the glow program's arrays </plus>
     return glow.range.attributes != 0;
 }
+
+// <plus> fullbright-diag3 fix (research/419): what a draw of the pass's program would copy of the
+// batch's buffer (LLVertexBuffer::getAttributes with the buffer's offsets, as the usual way's draws
+// hand the pool), each key once.
+void LLSceneRecords::describeStreams(const LLDrawInfo& info, U32 pass, LLRHI::SceneRecordDesc& desc)
+{
+    desc.streams = LLRHI::SceneStreams();
+    const LLGLSLShader* program = pass < LLRHI::SCENE_MAX_PASSES ? passProgram(pass) : nullptr;
+    const LLVertexBuffer* vb = info.mVertexBuffer.get();
+    if (!LLRHI::sSceneStreamFix || !program || !vb)
+    {
+        return;
+    }
+    LLRHI::DirectDraw::Attribute attributes[LLRHI::DirectDraw::MAX_ATTRIBUTES];
+    const U32 count = vb->getAttributes(program->mAttributeMask, attributes);
+    LLRHI::SceneStreams& out = desc.streams;
+    out.checked = true;
+    for (U32 i = 0; i < count; ++i)
+    {
+        // (tools/selftest sim_vbhandles copies these two lines' rule: gen_vbhandles.py checks they hold)
+        const LLRHI::DirectDraw::Attribute& a = attributes[i];
+        out.keys |= a.streamKey() < 32 ? 1u << a.streamKey() : 0u;
+        out.color_from_glow = out.color_from_glow || a.colorFromGlow();     // the colour's key holding the glow array (no source streams)
+    }
+}
+// </plus>
 
 // The batch's textures in the number index (add) or out of it.
 void LLSceneRecords::indexTextures(const LLDrawInfo* info, const InfoState& state, bool add)
@@ -1445,7 +1493,7 @@ void LLSceneRecords::registerInfo(const LLDrawInfo* info)
     // its whole group off the scene's alpha.
     LLRHI::SceneRecordDesc glow;
     if (s.alpha && info->mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE) && info->mRHIGlow != plus::alphapass::GLOW_NONE &&
-        describeGlow(desc, glow))
+        describeGlow(*info, desc, glow))   // <plus> fullbright-diag3 fix: info </plus>
     {
         s.glow_record = LLRHI::sScene->addRecord(glow);
     }
@@ -1454,6 +1502,12 @@ void LLSceneRecords::registerInfo(const LLDrawInfo* info)
     g->spans_known = false;        // research/205 3a-5
     g->slots_known = false;
     ++mRegistered;
+    // <plus> fullbright-diag (research/419): LLRHI_SCENE_FULLBRIGHT_DIAG=1 logs a fullbright record's batch (once a face)
+    if (plus::fullbrightdiag::sOn && scope_base(s.pass) == LLRenderPass::PASS_FULLBRIGHT)
+    {
+        plus::fullbrightdiag::recordMade(*info, s.group);
+    }
+    // </plus>
 }
 
 // The batch's record goes (or its wait, or its refusal).
@@ -1720,7 +1774,7 @@ void LLSceneRecords::samplersChanged()
             indexTextures(info, s, true);
             // research/205 (vk-s3a6): its glow record as its record now (gone if it cannot be).
             LLRHI::SceneRecordDesc glow;
-            if (s.glow_record && (!describeGlow(desc, glow) || !LLRHI::sScene->updateRecord(s.glow_record, glow)))
+            if (s.glow_record && (!describeGlow(*info, desc, glow) || !LLRHI::sScene->updateRecord(s.glow_record, glow)))  // <plus> fullbright-diag3 fix: info </plus>
             {
                 dropGlow(s);
             }
@@ -1734,6 +1788,13 @@ void LLSceneRecords::samplersChanged()
 
 void LLSceneRecords::beginFrame()
 {
+    // <plus> fullbright-diag (research/419): LLRHI_SCENE_FULLBRIGHT_DIAG=1 dumps the selected objects when the selection
+    // changes (before the records of this frame's head are made: what the last frame drew from)
+    if (plus::fullbrightdiag::sOn)
+    {
+        plus::fullbrightdiag::frame();
+    }
+    // </plus>
     LLRHI::Scene* scene = LLRHI::sScene;
     if (!scene || mDisabled)
     {
@@ -2275,13 +2336,15 @@ U32 LLSceneRecords::beginView(LLCamera& camera)
         // anyway), but fullbright is drawn after the lighting, so the
         // G-buffer under it would differ: not cut then.
         // research/219: the rigged maps (the pre-pass draws none) only while the rigged passes are on.
+        // fullbright-black (research/419): and fullbright not at all with LLRHI_SCENE_FULLBRIGHT=off (fullbright_kept).
         static LLCachedControl<bool> depth_pre_pass(gSavedSettings, "RenderDepthPrePass", false);
         const bool main_view = view == LLRHI::SCENE_VIEW_MAIN;
         const bool rigged_on = riggedMode() == LLRHI::SceneMode::On;
         for (U32 pass = 0; pass < LLRHI::SCENE_MAX_PASSES; ++pass)
         {
             const bool other_reader = (LLDrawPoolAlpha::sShowDebugAlpha && debug_alpha_reads(pass)) ||
-                                      (main_view && depth_pre_pass && pass == LLRenderPass::PASS_FULLBRIGHT);
+                                      (main_view && depth_pre_pass && pass == LLRenderPass::PASS_FULLBRIGHT) ||
+                                      fullbright_kept(pass);
             const bool rigged = rigged_base(pass) != U32_MAX;
             if (scopePass(pass) && (!rigged || rigged_on) && !other_reader && LLRHI::sScene->canDrawPass(view, pass))
             {
@@ -2577,6 +2640,13 @@ const std::vector<LLDrawInfo*>& LLSceneRecords::drawPassInView(U32 pass)
         ctx = LLRHI::SceneDrawContext();    // nothing to draw or verify with: only chosen (a cut pass is drawn the usual way below)
         ctx.draw = cut;
     }
+    // <plus> fullbright-diag2 (research/419): the fullbright pass's state at its entry, once its way is known
+    // (drawable as the skin mark left it; once a second at most for each way)
+    if (plus::fullbrightdiag::sOn && main_view && scope_base(pass) == LLRenderPass::PASS_FULLBRIGHT)
+    {
+        plus::fullbrightdiag::passEntry(pass, cut && drawable, shader);
+    }
+    // </plus>
     ctx.verify_view = !main_view && mViewTurn[view];    // research/209 S7
     if ((cut && !drawable) || (!LLRHI::sScene->drawPass(view, pass, ctx) && cut))
     {
@@ -2610,6 +2680,152 @@ const std::vector<LLDrawInfo*>& LLSceneRecords::drawPassInView(U32 pass)
     }
     return mRescue;
 }
+
+// <plus> fullbright-diag (research/419): reading only, for plus/fullbrightdiag
+
+const char* LLSceneRecords::refusalName(U32 why)
+{
+    return why < REFUSED_COUNT ? REFUSAL_NAMES[why] : "";
+}
+
+bool LLSceneRecords::diagInfo(const LLDrawInfo& info, DiagInfo& out, DiagDescribe describe_now) const
+{
+    out = DiagInfo();
+    if (!active())
+    {
+        return false;
+    }
+    const auto it = mInfos.find(&info);
+    if (it == mInfos.end())
+    {
+        return false;
+    }
+    const InfoState& s = it->second;
+    out.known = true;
+    out.record = s.record;
+    out.glow_record = s.glow_record;
+    out.pass = s.pass;
+    out.pending = s.pending;
+    out.list = s.list;
+    out.refused = refusalName(s.refused);
+    out.model_slot = s.model_slot;
+    out.texture_slot = s.texture_slot;
+    for (U32 k = 0; k < SCENE_TEX_USED; ++k)
+    {
+        out.textures[k] = s.textures[k];
+    }
+    if (s.group && !s.alpha)
+    {
+        // Only a batch with a record is described again: describe() of a rigged batch asks its
+        // avatar for a palette row (rhiPaletteSlot), which may make one.
+        // fullbright-diag2: and only when asked (the scan asks it of no rigged batch).
+        if (s.record)
+        {
+            out.desc_asked = describe_now == DiagDescribe::Yes;
+            if (out.desc_asked)
+            {
+                LLRHI::SceneRecordDesc desc;
+                Refusal why = REFUSED_TABLE;
+                out.desc_now = describe(info, s.group, s.pass, desc, why);
+                out.why_now = out.desc_now ? "" : refusalName(why);
+                out.desc_same = out.desc_now && descHash(desc) == s.desc_hash;
+            }
+            // shadowRecord's test of the model matrix's row, and the same of the texture matrix's
+            out.model_same = s.model == info.mModelMatrix && !matrixStale(mTransforms, s.model, s.model_slot);
+            out.uv_same = s.texture == info.mTextureMatrix && !matrixStale(mUVTransforms, s.texture, s.texture_slot);
+        }
+        const auto g = mGroups.find(s.group);
+        if (g != mGroups.end())
+        {
+            out.group_id = g->second.id;
+            out.group_records = g->second.records;
+            out.group_pending = g->second.pending;
+            out.group_refused = g->second.refused;
+            out.resident = residentState(g->second);
+            out.group_drawable = out.resident && LLRHI::sScene->groupDrawable(g->second.id);
+        }
+        // Cut by the last main view, by the group's id (not its address: a group gone since and
+        // another made at its address).
+        out.cut_main = diagCutInMain(out.group_id);
+    }
+    out.pass_cut_main = cutsPass(LLRHI::SCENE_VIEW_MAIN, s.pass);
+    out.scene_drawing = LLRHI::sScene->drawing();
+    return true;
+}
+
+// fullbright-diag2: whether the last main view cut the group of id (its bit in that view's
+// visible bits while the view cut passes: markVisibleInView sets a cut group's bit only then).
+bool LLSceneRecords::diagCutInMain(U32 group_id) const
+{
+    bool any_cut = false;
+    for (U64 word : mCutPasses[LLRHI::SCENE_VIEW_MAIN])
+    {
+        any_cut = any_cut || word;
+    }
+    const std::vector<U32>& bits = mViews[LLRHI::SCENE_VIEW_MAIN].bits;
+    const U32 bit = group_id ? group_id - 1 : 0;
+    return any_cut && group_id && bit / 32 < bits.size() && ((bits[bit / 32] >> (bit % 32)) & 1);
+}
+
+LLSceneRecords::DiagDrawn LLSceneRecords::diagDrawn(const LLDrawInfo* info, U32& record) const
+{
+    record = 0;
+    if (!active())
+    {
+        return DIAG_NONE;
+    }
+    const auto it = mInfos.find(info);
+    if (it == mInfos.end() || !it->second.record || it->second.alpha)
+    {
+        return DIAG_NONE;
+    }
+    const InfoState& s = it->second;
+    record = s.record;
+    const auto g = mGroups.find(s.group);
+    const bool cut = g != mGroups.end() && cutsPass(LLRHI::SCENE_VIEW_MAIN, s.pass) && diagCutInMain(g->second.id);
+    return cut ? DIAG_RECORDS : DIAG_USUAL;
+}
+
+LLSpatialGroup* LLSceneRecords::diagGroupOf(const LLDrawInfo* info) const
+{
+    const auto it = mInfos.find(info);
+    return it != mInfos.end() ? it->second.group : nullptr;
+}
+
+void LLSceneRecords::diagFullbrightDrawn(std::vector<std::pair<const LLDrawInfo*, LLSpatialGroup*>>& out, size_t max) const
+{
+    out.clear();
+    if (!active() || (!cutsPass(LLRHI::SCENE_VIEW_MAIN, LLRenderPass::PASS_FULLBRIGHT) &&
+                      !cutsPass(LLRHI::SCENE_VIEW_MAIN, LLRenderPass::PASS_FULLBRIGHT_RIGGED)))
+    {
+        return;
+    }
+    for (const LLSpatialGroup* group : mCutGroups[LLRHI::SCENE_VIEW_MAIN])
+    {
+        // By the records' own map (a group gone since is not in it; one made at its address since
+        // has another id, whose bit the view did not set).
+        const auto g = mGroups.find(group);
+        if (g == mGroups.end() || !diagCutInMain(g->second.id))
+        {
+            continue;
+        }
+        for (const LLDrawInfo* info : g->second.infos)
+        {
+            const auto it = mInfos.find(info);
+            if (it == mInfos.end() || !it->second.record || it->second.alpha || scope_base(it->second.pass) != LLRenderPass::PASS_FULLBRIGHT ||
+                !cutsPass(LLRHI::SCENE_VIEW_MAIN, it->second.pass))
+            {
+                continue;
+            }
+            out.emplace_back(info, it->second.group);
+            if (out.size() >= max)
+            {
+                return;
+            }
+        }
+    }
+}
+// </plus>
 
 // --- research/205 3a-3: an OIT "all" session's alpha ---------------------------
 // (3a-5: and the sorted way, a hybrid session's world half and alpha without OIT)

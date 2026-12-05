@@ -64,6 +64,7 @@
 #include "llwindowshade.h"
 #include "lleventapi.h"
 #include "llui.h"
+#include "plus/mediapack/mediapackui.h" // <plus> mediapack (research/415) </plus>
 
 extern bool gRestoreGL;
 
@@ -795,6 +796,11 @@ LLPluginClassMedia* LLMediaCtrl::getMediaPlugin()
 //
 void LLMediaCtrl::draw()
 {
+    // <plus> mediapack (research/415 3.3): while the browser part is not there, words over this view (get it / open the page in the
+    // standard browser). Nothing happens once it is Ready (no child is made). Before the children are drawn.
+    plus::mediapack::ui::attachGuide(*this, mCurrentNavUrl);
+    // </plus>
+
     F32 alpha = getDrawContext().mAlpha;
 
     if ( gRestoreGL == 1 || mUpdateScrolls)

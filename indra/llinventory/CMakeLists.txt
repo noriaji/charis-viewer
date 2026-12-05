@@ -22,6 +22,8 @@ set(llinventory_SOURCE_FILES
     llsettingsdaycycle.cpp
     llsettingssky.cpp
     llsettingswater.cpp
+    llskyilluminance.cpp # <plus> physlight (research/416) </plus>
+    llskyilluminancemark.cpp # <plus> physlight (research/416) </plus>
     llskyweather.cpp # <plus> sky-weather (research/371) </plus>
     llskyweathermark.cpp # <plus> sky-weather (research/371) </plus>
     lltransactionflags.cpp
@@ -49,6 +51,8 @@ set(llinventory_HEADER_FILES
     llsettingsdaycycle.h
     llsettingssky.h
     llsettingswater.h
+    llskyforeach.h # <plus> sky-weather, physlight (research/371, 416) </plus>
+    llskyilluminance.h # <plus> physlight (research/416) </plus>
     llskyweather.h # <plus> sky-weather (research/371) </plus>
     lltransactionflags.h
     lltransactiontypes.h

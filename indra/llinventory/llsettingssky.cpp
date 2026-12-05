@@ -140,6 +140,9 @@ const std::string LLSettingsSky::SETTING_REFLECTION_PROBE_AMBIANCE("reflection_p
 // <plus> sky-weather (research/371)
 const std::string LLSettingsSky::SETTING_WEATHER("weather");
 // </plus>
+// <plus> physlight (research/416)
+const std::string LLSettingsSky::SETTING_ILLUMINANCE("illuminance");
+// </plus>
 
 const LLUUID LLSettingsSky::DEFAULT_ASSET_ID("651510b8-5f4d-8991-1592-e7eeab2a5a06");
 
@@ -264,6 +267,15 @@ LLSettingsSky::validation_list_t mieValidationList()
 bool validateWeather(LLSD &value, U32)
 {
     value = LLSkyWeather::fromLLSD(value).toLLSD();
+    return true;
+}
+// </plus>
+
+// <plus> physlight (research/416)
+// Never fails: the map is clamped in place (unknown keys, wrong types and NaN are dropped).
+bool validateIlluminance(LLSD &value, U32)
+{
+    value = LLSkyIlluminance::fromLLSD(value).toLLSD();
     return true;
 }
 // </plus>
@@ -413,16 +425,25 @@ bool validateMieLayers(LLSD &value, U32 flags)
 
 }
 
-// <plus> sky-weather (research/371): a weather value that is not a map is dropped when the sky is built,
+// <plus> sky-weather (research/371), physlight (research/416): a weather or illuminance value that is not a map is dropped when the sky is built,
 // so that neither validation (a type mismatch fails the whole sky) nor a later save sees it
 namespace
 {
     LLSD dropBadWeather(const LLSD& data)
     {
-        if (data.isMap() && data.has("weather") && !data["weather"].isMap())
+        const bool badWeather = data.isMap() && data.has("weather") && !data["weather"].isMap();
+        const bool badIlluminance = data.isMap() && data.has("illuminance") && !data["illuminance"].isMap();
+        if (badWeather || badIlluminance)
         {
             LLSD copy = data;
-            copy.erase("weather");
+            if (badWeather)
+            {
+                copy.erase("weather");
+            }
+            if (badIlluminance)
+            {
+                copy.erase("illuminance");
+            }
             return copy;
         }
         return data;
@@ -509,6 +530,10 @@ void LLSettingsSky::replaceSettings(const LLSettingsBase::ptr_t& other_sky)
     // <plus> sky-weather (research/371)
     mWeather = other->mWeather;
     mHasWeather = other->mHasWeather;
+    // </plus>
+    // <plus> physlight (research/416)
+    mIlluminance = other->mIlluminance;
+    mHasIlluminance = other->mHasIlluminance;
     // </plus>
 
     mHasLegacyHaze = other->mHasLegacyHaze;
@@ -614,6 +639,22 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
     LLSettingsSky::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsSky>(end);
     if (other)
     {
+        // <plus> physlight (research/416): the two skies' ambient references, from the sun rotations as they are NOW (before the slerp below moves this one;
+        // getSunDirection() would also run update() in the middle of a blend). The height is the z of the sun's direction as calculateHeavenlyBodyPositions() makes it.
+        F32 illuminance_ref_this = 0.f;
+        F32 illuminance_ref_other = 0.f;
+        if (mHasIlluminance || other->mHasIlluminance)
+        {
+            auto sun_height = [](const LLQuaternion& rotation)
+            {
+                LLVector3 direction = LLVector3::x_axis * rotation;
+                direction.normalize();
+                return direction.mV[VZ];
+            };
+            illuminance_ref_this = LLSkyIlluminance::ambientReference(sun_height(mSunRotation));
+            illuminance_ref_other = LLSkyIlluminance::ambientReference(sun_height(other->mSunRotation));
+        }
+        // </plus>
         LLUUID cloud_noise_id = getCloudNoiseTextureId();
         LLUUID cloud_noise_id_next = other->getCloudNoiseTextureId();
         if (!cloud_noise_id.isNull() && cloud_noise_id_next.isNull())
@@ -674,6 +715,19 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
             mWeather = LLSkyWeather::lerp(mHasWeather ? mWeather : dflt, other->mHasWeather ? other->mWeather : dflt, (F32)blendf);
             // at the end point the result is the end sky itself (none stays none)
             mHasWeather = (blendf >= 1.0) ? other->mHasWeather : true;
+        }
+        // </plus>
+        // <plus> physlight (research/416): a side without a value takes its references in the blend (by the logarithm)
+        if (mHasIlluminance || other->mHasIlluminance)
+        {
+            const LLSkyIlluminance none;
+            mIlluminance = LLSkyIlluminance::lerp(mHasIlluminance ? mIlluminance : none, other->mHasIlluminance ? other->mIlluminance : none, (F32)blendf,
+                                                  illuminance_ref_this, illuminance_ref_other);
+            mHasIlluminance = (blendf >= 1.0) ? other->mHasIlluminance : true;
+            if (!mHasIlluminance)
+            {
+                mIlluminance = LLSkyIlluminance();
+            }
         }
         // </plus>
 
@@ -862,6 +916,9 @@ LLSettingsSky::validation_list_t LLSettingsSky::validationList()
         validation.push_back(Validator(SETTING_LEGACY_HAZE, false, LLSD::TypeMap, &validateLegacyHaze));
         // <plus> sky-weather (research/371)
         validation.push_back(Validator(SETTING_WEATHER, false, LLSD::TypeMap, &validateWeather));
+        // </plus>
+        // <plus> physlight (research/416)
+        validation.push_back(Validator(SETTING_ILLUMINANCE, false, LLSD::TypeMap, &validateIlluminance));
         // </plus>
     }
     return validation;
@@ -1272,6 +1329,10 @@ void LLSettingsSky::loadValuesFromLLSD()
     mHasWeather = settings.has(SETTING_WEATHER) && settings[SETTING_WEATHER].isMap();
     mWeather = mHasWeather ? LLSkyWeather::fromLLSD(settings[SETTING_WEATHER]) : LLSkyWeather();
     // </plus>
+    // <plus> physlight (research/416)
+    mHasIlluminance = settings.has(SETTING_ILLUMINANCE) && settings[SETTING_ILLUMINANCE].isMap();
+    mIlluminance = mHasIlluminance ? LLSkyIlluminance::fromLLSD(settings[SETTING_ILLUMINANCE]) : LLSkyIlluminance();
+    // </plus>
 
     // special case for legacy handling
     mHasLegacyHaze = settings.has(LLSettingsSky::SETTING_LEGACY_HAZE);
@@ -1364,6 +1425,16 @@ void LLSettingsSky::saveValuesToLLSD()
     else
     {
         settings.erase(SETTING_WEATHER);
+    }
+    // </plus>
+    // <plus> physlight (research/416)
+    if (mHasIlluminance)
+    {
+        settings[SETTING_ILLUMINANCE] = mIlluminance.toLLSD();
+    }
+    else
+    {
+        settings.erase(SETTING_ILLUMINANCE);
     }
     // </plus>
 
@@ -1577,6 +1648,29 @@ void LLSettingsSky::clearWeather()
         return;
     }
     mHasWeather = false;
+    setDirtyFlag(true);
+    setLLSDDirty();
+}
+// </plus>
+
+// <plus> physlight (research/416)
+void LLSettingsSky::setIlluminance(const LLSkyIlluminance& illuminance)
+{
+    mIlluminance = illuminance.clamped();
+    mIlluminance.fromLand = illuminance.fromLand;
+    mHasIlluminance = true;
+    setDirtyFlag(true);
+    setLLSDDirty();
+}
+
+void LLSettingsSky::clearIlluminance()
+{
+    if (!mHasIlluminance)
+    {
+        return;
+    }
+    mHasIlluminance = false;
+    mIlluminance = LLSkyIlluminance();
     setDirtyFlag(true);
     setLLSDDirty();
 }

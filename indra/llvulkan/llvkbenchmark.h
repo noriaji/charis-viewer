@@ -39,6 +39,10 @@
 // samples = draws x 1024 x 1024).
 namespace LLVKBenchmark
 {
+    // bench-skip (research/413 A): part of the key plus/vkcheck keeps a saved result under. Raise it whenever
+    // llvkbenchmark.cpp changes what the benchmark draws or times, so no result of the older one is reused.
+    constexpr U32 BENCH_VERSION = 1;
+
     // GB/s as gpu_benchmark() reports it for one run, or -1 when it could not
     // run: the median of several runs once the GPU has warmed up (research/117
     // 9.5; gpu_benchmark takes the second of two). sensors (may be null): a

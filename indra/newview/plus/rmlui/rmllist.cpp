@@ -37,6 +37,13 @@
 
 namespace plus::rmlui
 {
+    namespace
+    {
+        constexpr int TREE_BASE_DP = 4;             // a tree's indent: the first cell's left padding, and a step a level
+        constexpr int TREE_STEP_DP = 14;
+        constexpr float DRAG_THRESHOLD_PX = 6.f;    // how far a press moves before Result::Drag
+    }
+
     std::string escapeRml(const std::string& text)
     {
         std::string out;
@@ -133,6 +140,10 @@ namespace plus::rmlui
         if (!list)
         {
             return;
+        }
+        if (list->IsClassSet("draggable") != mDragEnabled)
+        {
+            list->SetClass("draggable", mDragEnabled);      // charis.rcss: the rows of a draggable list have RmlUi's drag
         }
         if (mHeadChanged)
         {
@@ -245,6 +256,7 @@ namespace plus::rmlui
             return;
         }
         static const Cell empty;
+        const int tree_column = mTree ? firstShownColumn() : -1;
         int child = 0;
         for (size_t c = 0; c < mColumns.size(); ++c)
         {
@@ -255,15 +267,21 @@ namespace plus::rmlui
             const Cell& now = c < now_row.cells.size() ? now_row.cells[c] : empty;
             const Cell& was = c < was_row.cells.size() ? was_row.cells[c] : empty;
             Rml::Element* cell = element->GetChild(child++);
-            if (!cell || now == was)
+            const bool in_tree = (int)c == tree_column;
+            const bool tree_changed = in_tree && (now_row.depth != was_row.depth || now_row.fold != was_row.fold);
+            if (!cell || (now == was && !tree_changed))
             {
                 continue;
             }
             cell->SetClass("bold", now.bold);
             cell->SetClass("italic", now.italic);
-            if (now.text != was.text)
+            if (now.text != was.text || tree_changed)
             {
-                cell->SetInnerRML(escapeRml(now.text));
+                cell->SetInnerRML((in_tree ? treeCellPrefix(now_row) : std::string()) + escapeRml(now.text));
+            }
+            if (tree_changed)
+            {
+                cell->SetProperty("padding-left", std::to_string(TREE_BASE_DP + TREE_STEP_DP * std::max(0, now_row.depth)) + "dp");
             }
             if (now.has_colour)
             {
@@ -499,6 +517,48 @@ namespace plus::rmlui
         }
     }
 
+    void RmlList::setTree(bool on)
+    {
+        if (mTree == on)
+        {
+            return;
+        }
+        mTree = on;
+        mWantedChanged = true;      // the first cell of every row changes
+        mApplied.clear();
+        mFullRebuild = true;
+    }
+
+    // The column whose cell carries the disclosure and the indent of a tree (the first shown one), or -1.
+    int RmlList::firstShownColumn() const
+    {
+        for (size_t i = 0; i < mColumns.size(); ++i)
+        {
+            if (mColumns[i].visible)
+            {
+                return (int)i;
+            }
+        }
+        return -1;
+    }
+
+    // A tree's first cell: indented by the row's depth, with the disclosure (an empty one of the same width for a leaf,
+    // so that the texts line up) before the text.
+    std::string RmlList::treeCellStyle(const Row& row) const
+    {
+        return "padding-left: " + std::to_string(TREE_BASE_DP + TREE_STEP_DP * std::max(0, row.depth)) + "dp;";
+    }
+
+    std::string RmlList::treeCellPrefix(const Row& row) const
+    {
+        switch (row.fold)
+        {
+        case Fold::Closed: return "<span class=\"ps-fold closed\">&#9656;</span>";
+        case Fold::Open:   return "<span class=\"ps-fold open\">&#9662;</span>";
+        default:           return "<span class=\"ps-fold none\"></span>";
+        }
+    }
+
     // The inside of a row's element: its text, or its cells.
     std::string RmlList::rowInnerRml(const Row& row) const
     {
@@ -506,6 +566,7 @@ namespace plus::rmlui
         {
             return escapeRml(row.text);
         }
+        const int tree_column = mTree ? firstShownColumn() : -1;
         std::string rml;
         for (size_t i = 0; i < mColumns.size(); ++i)
         {
@@ -515,18 +576,19 @@ namespace plus::rmlui
             }
             static const Cell empty;
             const Cell& cell = i < row.cells.size() ? row.cells[i] : empty;
+            const bool in_tree = (int)i == tree_column;
             rml += "<div class=\"ps-cell";
             rml += cell.bold ? " bold" : "";
             rml += cell.italic ? " italic" : "";
             rml += mColumns[i].width_dp > 0 ? "" : " flex";
-            rml += "\" style=\"" + widthStyle(mColumns[i]);
+            rml += "\" style=\"" + widthStyle(mColumns[i]) + (in_tree ? treeCellStyle(row) : std::string());
             if (cell.has_colour)
             {
                 char colour[24];
                 snprintf(colour, sizeof(colour), "color: #%06x;", cell.colour & 0xffffffu);
                 rml += colour;
             }
-            rml += "\">" + escapeRml(cell.text) + "</div>";
+            rml += "\">" + (in_tree ? treeCellPrefix(row) : std::string()) + escapeRml(cell.text) + "</div>";
         }
         return rml;
     }
@@ -565,6 +627,10 @@ namespace plus::rmlui
             if (a.pinned_first != b.pinned_first)
             {
                 return a.pinned_first;      // before the others, ascending or descending
+            }
+            if (a.pinned_last != b.pinned_last)
+            {
+                return b.pinned_last;       // after the others, ascending or descending
             }
             const Cell& cell_a = index < a.cells.size() ? a.cells[index] : empty;
             const Cell& cell_b = index < b.cells.size() ? b.cells[index] : empty;
@@ -832,6 +898,40 @@ namespace plus::rmlui
         }
         const std::vector<char> before = mSelected;
         const Rml::EventId type = event.GetId();
+        if (type == Rml::EventId::Dragstart || type == Rml::EventId::Drag || type == Rml::EventId::Dragend)
+        {
+            // RmlUi's drag of a row of a draggable list (setDragEnabled): armed by its start, reported once when the
+            // mouse is DRAG_THRESHOLD_PX away from where the press was.
+            if (!mDragEnabled)
+            {
+                return Result::None;
+            }
+            const float x = event.GetParameter<float>("mouse_x", 0.f);
+            const float y = event.GetParameter<float>("mouse_y", 0.f);
+            if (type == Rml::EventId::Dragstart)
+            {
+                // Only a press that selected its row drags (the press on a disclosure selects nothing: the selected rows
+                // are not dragged by it).
+                const int row = rowOf(event.GetTargetElement());
+                mDragArmed = row >= 0 && row < (int)mSelected.size() && mSelected[row];
+                mDragFromX = x;
+                mDragFromY = y;
+            }
+            else if (type == Rml::EventId::Drag)
+            {
+                if (mDragArmed && (x - mDragFromX) * (x - mDragFromX) + (y - mDragFromY) * (y - mDragFromY) >=
+                                      DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX)
+                {
+                    mDragArmed = false;
+                    return Result::Drag;
+                }
+            }
+            else
+            {
+                mDragArmed = false;
+            }
+            return Result::None;
+        }
         if (type == Rml::EventId::Mousedown && event.GetParameter<int>("button", 0) == 0)
         {
             // A left press selects the row under it at once (as the XUI list), not at the click: the rows may change
@@ -842,9 +942,25 @@ namespace plus::rmlui
             {
                 return Result::None;
             }
+            const bool shift = event.GetParameter<bool>("shift_key", false);
+            const bool ctrl = event.GetParameter<bool>("ctrl_key", false);
+            if (mTree && mRows[index].fold != Fold::None && event.GetTargetElement() &&
+                event.GetTargetElement()->IsClassSet("ps-fold"))
+            {
+                // The disclosure: it opens or closes the row and does not select it (nor does the click after it).
+                mPressHandled = true;
+                mFolded = mRows[index].key;
+                return Result::Fold;
+            }
+            if (mDragEnabled && !shift && !ctrl && mSelected[index] && selectedCount() > 1)
+            {
+                // A press on one of several selected rows may start their drag: the selection stays; the click that
+                // follows when there is no drag selects this row alone (mPressHandled is false).
+                mCursor = index;
+                return Result::None;
+            }
             mPressHandled = true;
-            select(index, event.GetParameter<bool>("shift_key", false) ? Pick::Range
-                          : (event.GetParameter<bool>("ctrl_key", false) ? Pick::Toggle : Pick::Replace));
+            select(index, shift ? Pick::Range : (ctrl ? Pick::Toggle : Pick::Replace));
         }
         else if (type == Rml::EventId::Mousedown && event.GetParameter<int>("button", 0) == 1)
         {
@@ -874,6 +990,10 @@ namespace plus::rmlui
             }
             if (type == Rml::EventId::Dblclick)
             {
+                if (mTree && event.GetTargetElement() && event.GetTargetElement()->IsClassSet("ps-fold"))
+                {
+                    return Result::None;    // two presses on a disclosure: the two Result::Fold of the presses were it
+                }
                 // The row the second press selected: the double click is sent in the same handling of that press, to the
                 // same element (a window that listens to mousedown). The key of the row, not its place.
                 mActivated = mRows[index].key;
@@ -910,6 +1030,65 @@ namespace plus::rmlui
             else if (key == Rml::Input::KI_A && event.GetParameter<bool>("ctrl_key", false))
             {
                 selectAll();
+            }
+            else if (mEnterActivates && (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER) &&
+                     !event.GetParameter<bool>("ctrl_key", false) && !event.GetParameter<bool>("alt_key", false) &&
+                     !shift)
+            {
+                // Enter: the row at the cursor (else the first selected one) is activated, as by a double click.
+                int index = mCursor >= 0 && mCursor < (int)mRows.size() && mCursor < (int)mSelected.size() && mSelected[mCursor]
+                                ? mCursor : -1;
+                for (size_t i = 0; index < 0 && i < mSelected.size(); ++i)
+                {
+                    index = mSelected[i] ? (int)i : -1;
+                }
+                if (index < 0)
+                {
+                    return Result::None;
+                }
+                mActivated = mRows[index].key;
+                event.StopPropagation();
+                return Result::Activate;
+            }
+            else if (mTree && (key == Rml::Input::KI_RIGHT || key == Rml::Input::KI_LEFT) &&
+                     !event.GetParameter<bool>("ctrl_key", false) && !event.GetParameter<bool>("alt_key", false) && !shift)
+            {
+                // A tree: Right opens a closed row or goes into an open one; Left closes an open row or goes to the parent.
+                if (mCursor < 0 || mCursor >= (int)mRows.size())
+                {
+                    return Result::None;
+                }
+                const Row& row = mRows[mCursor];
+                if ((key == Rml::Input::KI_RIGHT && row.fold == Fold::Closed) || (key == Rml::Input::KI_LEFT && row.fold == Fold::Open))
+                {
+                    mFolded = row.key;
+                    event.StopPropagation();
+                    return Result::Fold;
+                }
+                if (key == Rml::Input::KI_RIGHT)
+                {
+                    if (row.fold == Fold::Open && mCursor + 1 < (int)mRows.size() && mRows[mCursor + 1].depth > row.depth)
+                    {
+                        select(mCursor + 1, Pick::Replace);
+                    }
+                    else
+                    {
+                        return Result::None;
+                    }
+                }
+                else
+                {
+                    int parent = mCursor - 1;
+                    while (parent >= 0 && mRows[parent].depth >= row.depth)
+                    {
+                        --parent;
+                    }
+                    if (parent < 0)
+                    {
+                        return Result::None;
+                    }
+                    select(parent, Pick::Replace);
+                }
             }
             else if (key == Rml::Input::KI_C && event.GetParameter<bool>("ctrl_key", false))
             {

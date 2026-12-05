@@ -9,43 +9,11 @@
 
 #include "llskyweather.h"
 
-#include "llsettingsdaycycle.h"
-#include "llsettingssky.h"
-
-namespace
-{
-    // Calls `fn` on every sky of `settings`: the sky itself, or the sky keyframes of a day cycle.
-    template <typename Fn>
-    void forEachSky(const std::shared_ptr<LLSettingsBase>& settings, Fn fn)
-    {
-        if (!settings)
-        {
-            return;
-        }
-        if (const LLSettingsSky::ptr_t sky = std::dynamic_pointer_cast<LLSettingsSky>(settings))
-        {
-            fn(sky);
-        }
-        else if (const LLSettingsDay::ptr_t day = std::dynamic_pointer_cast<LLSettingsDay>(settings))
-        {
-            // every sky track (the water track has none)
-            for (U32 track = LLSettingsDay::TRACK_GROUND_LEVEL; track < LLSettingsDay::TRACK_MAX; ++track)
-            {
-                for (const auto& frame : day->getCycleTrackConst(track))
-                {
-                    if (const LLSettingsSky::ptr_t keyframe = std::dynamic_pointer_cast<LLSettingsSky>(frame.second))
-                    {
-                        fn(keyframe);
-                    }
-                }
-            }
-        }
-    }
-}
+#include "llskyforeach.h"
 
 void LLSkyWeather::markFromLand(const std::shared_ptr<LLSettingsBase>& settings)
 {
-    forEachSky(settings, [](const LLSettingsSky::ptr_t& sky)
+    llSkyForEach(settings, [](const LLSettingsSky::ptr_t& sky)
     {
         if (sky->hasWeather() && !sky->getWeather().fromLand)
         {
@@ -69,7 +37,7 @@ void LLSkyWeather::markSkyLLSDFromLand(LLSD& sky)
 bool LLSkyWeather::isMarkedFromLand(const std::shared_ptr<LLSettingsBase>& settings)
 {
     bool marked = false;
-    forEachSky(settings, [&marked](const LLSettingsSky::ptr_t& sky)
+    llSkyForEach(settings, [&marked](const LLSettingsSky::ptr_t& sky)
     {
         marked = marked || (sky->hasWeather() && sky->getWeather().fromLand);
     });
@@ -79,7 +47,7 @@ bool LLSkyWeather::isMarkedFromLand(const std::shared_ptr<LLSettingsBase>& setti
 bool LLSkyWeather::hasAnyWeather(const std::shared_ptr<LLSettingsBase>& settings)
 {
     bool any = false;
-    forEachSky(settings, [&any](const LLSettingsSky::ptr_t& sky)
+    llSkyForEach(settings, [&any](const LLSettingsSky::ptr_t& sky)
     {
         any = any || sky->hasWeather();
     });

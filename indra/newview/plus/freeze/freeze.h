@@ -47,6 +47,10 @@ namespace plus::freeze
     // in the sl-viewer repository) it is a fixed value instead, the same in every start.
     F64 worldSeconds();
 
+    // True while worldSeconds() is the measuring cue's fixed value (what is drawn from a clock's sum, not its
+    // value, must then be set to what the fixed value gives, to be the same in every start).
+    bool worldPinned();
+
     // Seconds since the freeze began (0 when not frozen); for the UI.
     F32 frozenSeconds();
 

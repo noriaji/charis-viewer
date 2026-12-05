@@ -44,6 +44,8 @@
 #include "llinventorybridge.h"
 #include "llinventoryfunctions.h"
 #include "llinventorymodelbackgroundfetch.h"
+#include "plus/loginfast/loginfast.h" // <plus> login inventory marks (research/410) </plus>
+#include "plus/invthumbtip/invthumbtip.h" // <plus> invthumbtip </plus>
 #include "llnotificationsutil.h"
 #include "llpanelmaininventory.h"
 #include "llpreview.h"
@@ -71,6 +73,16 @@ const std::string LLInventoryPanel::DEFAULT_SORT_ORDER = std::string("InventoryS
 const std::string LLInventoryPanel::RECENTITEMS_SORT_ORDER = std::string("RecentItemsSortOrder");
 const std::string LLInventoryPanel::INHERIT_SORT_ORDER = std::string("");
 static const LLInventoryFolderViewModelBuilder INVENTORY_BRIDGE_BUILDER;
+
+// <plus> login inventory window (research/410 Z2)
+// The most changes one panel keeps while it builds its views. The table has one entry per object id, so it is no
+// larger than the inventory; this only stops a wrong input from growing it without end. What does not fit is
+// dropped as upstream does (a warning, once per panel).
+static constexpr size_t MAX_PENDING_CHANGES = 500000;
+// One replay step's time in seconds, in a frame: as the build steps' (idle()), a panel that is in view gets more.
+static constexpr F64 REPLAY_STEP_VISIBLE_SECONDS = 0.006;
+static constexpr F64 REPLAY_STEP_HIDDEN_SECONDS = 0.001;
+// </plus>
 
 // statics
 bool LLInventoryPanel::sColorSetInitialized = false;
@@ -233,6 +245,15 @@ void LLInventoryPanel::clearFolderRoot()
     gIdleCallbacks.deleteFunction(idle, this);
     gIdleCallbacks.deleteFunction(onIdle, this);
 
+    // <plus> login inventory window (research/410 Z2): the kept changes go with the views
+    {
+        std::unordered_map<LLUUID, U32> dropped;
+        dropped.swap(mPendingChanges);
+        mRecordChanges = false;
+        mPendingOverflow = false;
+    }
+    // </plus>
+
     if (mInventoryObserver)
     {
         mInventory->removeObserver(mInventoryObserver);
@@ -368,6 +389,7 @@ void LLInventoryPanel::initializeViewBuilding()
         // Build view of inventory if we need default full hierarchy and inventory is ready, otherwise do in onIdle.
         // Initializing views takes a while so always do it onIdle if viewer already loaded.
         if (mInventory->isInventoryUsable()
+            && !plus::loginfast::idleBuildInventoryViews() // <plus> login inventory window (research/410 Z1): built in idle </plus>
             && LLStartUp::getStartupState() <= STATE_WEARABLES_WAIT)
         {
             LLTimer timer;
@@ -814,6 +836,66 @@ void LLInventoryPanel::modelChanged(U32 mask)
 {
     LL_PROFILE_ZONE_SCOPED;
 
+    // <plus> login inventory window (research/410 A, Z2): while the views are being built (PlusLoginInvIdleViews)
+    // a change to an object that has a view is applied at once; the others are kept and applied by
+    // finishViewsInit() (an object without a view is built from the model, or added, then). Else the changes are
+    // dropped as upstream and counted.
+    // VIEWS_BUILDING only: a panel not yet started builds from the model as it is then.
+    if (mViewsInitialized == VIEWS_BUILDING)
+    {
+        if (const LLInventoryModel* building_model = getModel())
+        {
+            const LLInventoryModel::changed_items_t& building_changes = building_model->getChangedIDs();
+            if (mRecordChanges)
+            {
+                S32 lost = 0;
+                S32 kept_ids = 0;
+                for (const LLUUID& changed_id : building_changes)
+                {
+                    // An object that has a view is changed now, as upstream does once the panel is done and
+                    // in the same order, while the model's tree is as it was (a folder's removal takes the views
+                    // of its children with it; applying it later, out of order, leaves their entries dangling).
+                    // Only what has no view yet is kept: it is built from the model, or applied, later.
+                    if (getItemByID(changed_id))
+                    {
+                        itemChanged(changed_id, mask, building_model->getObject(changed_id));
+                        continue;
+                    }
+                    ++kept_ids;
+                    auto kept = mPendingChanges.find(changed_id);
+                    if (kept != mPendingChanges.end())
+                    {
+                        kept->second |= mask;
+                    }
+                    else if (mPendingChanges.size() < MAX_PENDING_CHANGES)
+                    {
+                        mPendingChanges.emplace(changed_id, mask);
+                    }
+                    else
+                    {
+                        ++lost;
+                        --kept_ids;
+                    }
+                }
+                plus::loginfast::markInvPanelKept(kept_ids);
+                if (lost > 0)
+                {
+                    if (!mPendingOverflow)
+                    {
+                        mPendingOverflow = true;
+                        LL_WARNS("Inventory") << "inventory panel: more than " << MAX_PENDING_CHANGES
+                            << " changes kept while building its views; the rest are dropped" << LL_ENDL;
+                    }
+                    plus::loginfast::markInvPanelDropped(lost);
+                }
+            }
+            else
+            {
+                plus::loginfast::markInvPanelDropped((S32)building_changes.size());
+            }
+        }
+    }
+    // </plus>
     if (mViewsInitialized != VIEWS_INITIALIZED) return; // todo: Store changes if building?
 
     const LLInventoryModel* model = getModel();
@@ -969,13 +1051,16 @@ void LLInventoryPanel::idle(void* user_data)
         }
         if (panel->mBuildViewsQueue.empty())
         {
-            panel->mViewsInitialized = VIEWS_INITIALIZED;
+            // <plus> login inventory window (research/410 Z2): was mViewsInitialized = VIEWS_INITIALIZED; the kept
+            // changes are applied in the next frame's step, not after this frame's build step
+            panel->finishViewsInit(false);
+            // </plus>
         }
     }
     // in case panel is empty or only has 'roots'
     else if (panel->mViewsInitialized == VIEWS_BUILDING)
     {
-        panel->mViewsInitialized = VIEWS_INITIALIZED;
+        panel->finishViewsInit(true); // <plus> login inventory window (research/410 Z2): was mViewsInitialized = VIEWS_INITIALIZED </plus>
     }
 
     // Take into account the fact that the root folder might be invalidated
@@ -1008,6 +1093,117 @@ void LLInventoryPanel::idle(void* user_data)
 }
 
 
+// <plus> login inventory window (research/410 Z2)
+// The build queues are empty. Apply what was kept while building (apply_kept; a step a frame, idle() calls this
+// again while the panel is VIEWS_BUILDING), and only when nothing is left, and the queues are still empty
+// (applying a change can queue a folder's children), the views are done.
+void LLInventoryPanel::finishViewsInit(bool apply_kept)
+{
+    if (apply_kept && !mPendingChanges.empty())
+    {
+        replayPendingChanges();
+    }
+    if (!mPendingChanges.empty() || !mBuildViewsQueue.empty() || !mBuildRootQueue.empty())
+    {
+        return;
+    }
+    {
+        std::unordered_map<LLUUID, U32> table; // gives the table's memory back
+        table.swap(mPendingChanges);
+    }
+    mRecordChanges = false;
+    mViewsInitialized = VIEWS_INITIALIZED;
+    plus::loginfast::markInvPanelInitialized(getName());
+    if (plus::loginfast::invViewsVerifyOn())
+    {
+        verifyViews();
+    }
+}
+
+// Takes the kept changes out of the table one at a time and applies each as modelChanged() would have, from
+// the model as it is now: an object added and gone again has no model item (its view, if any, is removed), a
+// renamed or moved one is as it is now. No iterator into the table is held while a change is applied (one
+// that comes in meanwhile is added to the table and applied in its turn).
+void LLInventoryPanel::replayPendingChanges()
+{
+    const LLInventoryModel* model = getModel();
+    if (!model || !mFolderRoot.get())
+    {
+        std::unordered_map<LLUUID, U32> dropped;
+        dropped.swap(mPendingChanges);
+        return;
+    }
+    // a step is timed from its own start: the idle callbacks' shared budget may have nothing left in a frame
+    const F64 end_time = LLTimer::getTotalSeconds()
+        + (isInVisibleChain() ? REPLAY_STEP_VISIBLE_SECONDS : REPLAY_STEP_HIDDEN_SECONDS);
+    S32 applied = 0;
+    do
+    {
+        auto first = mPendingChanges.begin();
+        const LLUUID item_id = first->first;
+        const U32 mask = first->second;
+        mPendingChanges.erase(first);
+        // A view that exists now was made, from the model as it is, after the change was kept (from a build queue,
+        // or as a folder's children); what comes after is applied by modelChanged() when it is notified, in the
+        // order upstream does. Applying the old change here could come before a notification still to come that
+        // removes its parent (the views of the children are taken with it) and leave a dangling entry.
+        if (getItemByID(item_id))
+        {
+            continue;
+        }
+        itemChanged(item_id, mask, model->getObject(item_id));
+        ++applied;
+    }
+    while (!mPendingChanges.empty() && LLTimer::getTotalSeconds() < end_time);
+    plus::loginfast::markInvPanelReplayed(applied);
+}
+
+// PlusInvViewsVerify: for each folder view whose children were all made, the number of children it has against
+// the number the inventory has that this panel shows (typedViewsFilter). Counts only.
+void LLInventoryPanel::verifyViews()
+{
+    if (!mBuildChildrenViews || !mFolderRoot.get())
+    {
+        return;
+    }
+    S32 checked = 0;
+    S32 mismatched = 0;
+    for (const auto& entry : mItemMap)
+    {
+        LLFolderViewFolder* folder = dynamic_cast<LLFolderViewFolder*>(entry.second);
+        if (!folder || !folder->areChildrenInited())
+        {
+            continue;
+        }
+        LLViewerInventoryCategory::cat_array_t* categories = NULL;
+        LLViewerInventoryItem::item_array_t* items = NULL;
+        mInventory->lockDirectDescendentArrays(entry.first, categories, items);
+        size_t expected = 0;
+        if (categories)
+        {
+            for (const LLViewerInventoryCategory* cat : *categories)
+            {
+                expected += typedViewsFilter(cat->getUUID(), cat) ? 1 : 0;
+            }
+        }
+        if (items)
+        {
+            for (const LLViewerInventoryItem* item : *items)
+            {
+                expected += typedViewsFilter(item->getUUID(), item) ? 1 : 0;
+            }
+        }
+        mInventory->unlockDirectDescendentArrays(entry.first);
+        ++checked;
+        if (folder->getFoldersCount() + folder->getItemsCount() != expected)
+        {
+            ++mismatched;
+        }
+    }
+    plus::loginfast::markInvViewsVerify(getName(), checked, mismatched);
+}
+// </plus>
+
 void LLInventoryPanel::initializeViews(F64 max_time)
 {
     if (!gInventory.isInventoryUsable()) return;
@@ -1021,9 +1217,13 @@ void LLInventoryPanel::initializeViews(F64 max_time)
     // init everything
     initRootContent();
 
+    // <plus> login inventory window (research/410 Z2): whether changes are kept is decided here, once
+    mRecordChanges = plus::loginfast::idleBuildInventoryViews();
+    // </plus>
+
     if (mBuildViewsQueue.empty() && mBuildRootQueue.empty())
     {
-        mViewsInitialized = VIEWS_INITIALIZED;
+        finishViewsInit(false); // <plus> login inventory window (research/410 Z2): was mViewsInitialized = VIEWS_INITIALIZED </plus>
     }
 
     gIdleCallbacks.addFunction(idle, this);
@@ -1508,13 +1708,28 @@ bool LLInventoryPanel::handleHover(S32 x, S32 y, MASK mask)
 
 bool LLInventoryPanel::handleToolTip(S32 x, S32 y, MASK mask)
 {
+    // <plus> invthumbtip: FS FIRE-33356 (the picture tooltips can be turned off)
+    if (!plus::invthumbtip::tipsOn())
+    {
+        return LLPanel::handleToolTip(x, y, mask);
+    }
+    // </plus>
     if (const LLFolderViewItem* hover_item_p = (!mFolderRoot.isDead()) ? mFolderRoot.get()->getHoveredItem() : nullptr)
     {
         if (const LLFolderViewModelItemInventory* vm_item_p = static_cast<const LLFolderViewModelItemInventory*>(hover_item_p->getViewModelItem()))
         {
             LLSD params;
             params["inv_type"] = vm_item_p->getInventoryType();
-            params["thumbnail_id"] = vm_item_p->getThumbnailUUID();
+            // <plus> invthumbtip: a folder with no registered picture shows the first texture in it (small)
+            LLUUID thumbnail_id = vm_item_p->getThumbnailUUID();
+            if (thumbnail_id.isNull() && vm_item_p->getInventoryType() == LLInventoryType::IT_CATEGORY)
+            {
+                const plus::invthumbtip::FolderPicture picture = plus::invthumbtip::tipPicture(vm_item_p->getUUID());
+                thumbnail_id = picture.id;
+                params["plus_stand_in"] = thumbnail_id.notNull();   // (a registered picture is not asked for here)
+            }
+            params["thumbnail_id"] = thumbnail_id;
+            // </plus>
             params["item_id"] = vm_item_p->getUUID();
 
             // tooltip should only show over folder, but screen
@@ -1528,7 +1743,10 @@ bool LLInventoryPanel::handleToolTip(S32 x, S32 y, MASK mask)
             LLToolTipMgr::instance().show(LLToolTip::Params()
                     .message(hover_item_p->getToolTip())
                     .sticky_rect(actionable_rect)
-                    .delay_time(LLView::getTooltipTimeout())
+                    // <plus> invthumbtip: FS FIRE-33285 (the delay of a tooltip with a picture is its own)
+                    //.delay_time(LLView::getTooltipTimeout())
+                    .delay_time(thumbnail_id.notNull() ? plus::invthumbtip::tipDelay() : LLView::getTooltipTimeout())
+                    // </plus>
                     .create_callback(boost::bind(&LLInspectTextureUtil::createInventoryToolTip, _1))
                     .create_params(params));
             return true;

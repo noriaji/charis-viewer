@@ -303,6 +303,13 @@ public:
 
     bool initFromFile();
 
+    // <plus> startup (research/414 §3, ui-image-lazy): PlusLazyUIImages. The textures.xml images without preload="true"
+    // are not made while the viewer starts: their declarations wait in mPendingDecls, and an image is made when
+    // getUIImage() asks for it, or by tick() a few at a time once the login screen is up. Main thread only.
+    // Called at the head of LLViewerTextureList::updateImages().
+    static void tick();
+    // </plus>
+
     LLPointer<LLUIImage> preloadUIImage(const std::string& name, const std::string& filename, bool use_mips, const LLRect& scale_rect, const LLRect& clip_rect, LLUIImage::EScaleStyle stype);
 
     static void onUIImageLoaded( bool success, LLViewerFetchedTexture *src_vi, LLImageRaw* src, LLImageRaw* src_aux, S32 discard_level, bool final, void* userdata );
@@ -330,6 +337,26 @@ private:
 
     typedef std::map< std::string, LLPointer<LLUIImage> > uuid_ui_image_map_t;
     uuid_ui_image_map_t mUIImages;
+
+    // <plus> startup (research/414 §3, ui-image-lazy)
+    struct PendingDecl      // one textures.xml declaration not made yet (what preloadUIImage() takes)
+    {
+        std::string mFileName;
+        bool mUseMips = false;
+        LLRect mScale;
+        LLRect mClip;
+        LLUIImage::EScaleStyle mScaleType = LLUIImage::SCALE_INNER;
+    };
+    std::map<std::string, PendingDecl> mPendingDecls;   // by name, as the 2nd pass ran (names in order)
+    std::vector<std::string> mLazyMadeEarly;            // made by getUIImage() before the world began (for the log)
+    bool mLoggedLoginWait = false;
+    bool mLoggedStarted = false;
+
+    LLPointer<LLUIImage> makePending(std::map<std::string, PendingDecl>::iterator it);
+    void notePendingEmpty();
+    void tickInstance();
+    void logLazyMade(const char* when);
+    // </plus>
 
     //
     //keep a copy of UI textures to prevent them to be deleted.

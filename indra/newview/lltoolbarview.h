@@ -53,6 +53,10 @@ public:
     {
         Mandatory<LLToolBarEnums::ButtonType>   button_display_mode;
         Multiple<LLCommandId::Params>   commands;
+        // <plus> toolbar-menu: same names as Firestorm's toolbars.xml
+        Optional<LLToolBarEnums::Alignment>     button_alignment;
+        Optional<LLToolBarEnums::LayoutStyle>   button_layout_style;
+        // </plus>
 
         Toolbar();
     };

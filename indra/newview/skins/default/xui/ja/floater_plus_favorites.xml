@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="plus_favorites" title="お気に入り">
+	<plus_ps_box name="body">
+		<plus_ps_box name="filter_box">
+			<filter_editor name="filter_input" label="お気に入りを絞り込み" tool_tip="名前にこの文字を含むお気に入りだけを表示します（Ctrl+F）"/>
+		</plus_ps_box>
+	</plus_ps_box>
+</floater>

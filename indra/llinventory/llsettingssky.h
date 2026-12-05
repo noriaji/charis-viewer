@@ -33,6 +33,9 @@
 // <plus> sky-weather (research/371)
 #include "llskyweather.h"
 // </plus>
+// <plus> physlight (research/416)
+#include "llskyilluminance.h"
+// </plus>
 
 const F32 EARTH_RADIUS  =      6.370e6f;
 const F32 SUN_RADIUS    =    695.508e6f;
@@ -105,6 +108,9 @@ public:
     // <plus> sky-weather (research/371)
     static const std::string SETTING_WEATHER; // "weather": optional map, see LLSkyWeather
     // </plus>
+    // <plus> physlight (research/416)
+    static const std::string SETTING_ILLUMINANCE; // "illuminance": optional map (lux of the sun, the moon, the ambient light), see LLSkyIlluminance
+    // </plus>
 
     static const std::string SETTING_LEGACY_HAZE;
 
@@ -153,6 +159,14 @@ public:
     const LLSkyWeather& getWeather() const { return mWeather; }
     void setWeather(const LLSkyWeather& weather);   // also turns hasWeather() on
     void clearWeather();                             // hasWeather() off; the key is not saved
+    // </plus>
+    // <plus> physlight (research/416)
+    // true when this sky gives illuminances (an "illuminance" map is present). A light with no value in it
+    // takes its reference; a sky with none at all is lit the classic way.
+    bool hasIlluminance() const { return mHasIlluminance; }
+    const LLSkyIlluminance& getIlluminance() const { return mIlluminance; }
+    void setIlluminance(const LLSkyIlluminance& illuminance);   // also turns hasIlluminance() on
+    void clearIlluminance();                                    // hasIlluminance() off; the key is not saved
     // </plus>
 
     // get the probe ambiance setting as stored in the sky settings asset
@@ -424,6 +438,10 @@ protected:
     // <plus> sky-weather (research/371)
     LLSkyWeather mWeather;
     bool mHasWeather = false;
+    // </plus>
+    // <plus> physlight (research/416)
+    LLSkyIlluminance mIlluminance;
+    bool mHasIlluminance = false;
     // </plus>
 
     F32 mHazeHorizon;

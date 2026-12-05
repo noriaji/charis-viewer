@@ -132,6 +132,8 @@ namespace
         "LastRunVersion", "LastFeatureVersion", "LastUIFeatureVersion", "LastGPUClass", "LastGPUString",
         "FirstRunThisInstall", "FirstLoginThisInstall", "VersionChannelName", "CrashSubmitBehavior",
         "SkipBenchmark", "PlusReleaseQAModeCleared",
+        // research/414: startup switches of this install (another PC's switch-back is not brought in)
+        "PlusLazyUIImages", "PlusEarlyVulkanInstance", "PlusPipelineCacheReadAhead", "PlusDeferGameControl",
         // research/371: the VRAM override is a test setting for this viewer (Firestorm's FSForcedVideoMemory is a whole number of GB
         // and ours a fraction; one without the other would start pretending 4 GB)
         "FSOverrideVRAMDetection", "FSForcedVideoMemory",
@@ -158,6 +160,8 @@ namespace
         "RenderShaderCacheEnabled", "SystemLanguage",
         // the losses of that install's GPU with DGC in use (fix-round10 3): its own GPU and driver
         "PlusGpuDrivenDGCLostCount",
+        // bench-skip (research/413 A): what this install's GPU benchmark found and what it was found on (its GPU, driver, date)
+        "PlusGPUBenchmarkGPU", "PlusGPUBenchmarkGBps", "PlusGPUBenchmarkKey", "PlusGPUBenchmarkAt", "PlusGPUBenchmarkConfirmed",
         // safety: the certificate checks, the embedded browser's local files, several viewers at once
         "NoVerifySSLCert", "BrowserIgnoreSSLCertErrors", "CertStore", "BrowserFileAccessFromFileUrls",
         "AllowMultipleViewers",
@@ -204,8 +208,8 @@ namespace
         "Render", "Window", "FullScreen",
         "PlusGtao", "PlusContactShadow", "PlusShadow", "PlusSkin", "PlusWet", "PlusRain", "PlusVolumetric", "PlusGroundFog", "PlusFirefl",
         "PlusDoFAlpha", "PlusGraphicPreset", "PlusSnapshotBoost", "PlusGlare", "PlusLensFlare", "PlusCrossFilter",
-        "PlusLook", "PlusPaint", "PlusFx", "PlusMiniature", "PlusOcean", "PlusMirrorAvatars", "PlusAvatarReflection",
-        "PlusWaterMirror", "PlusSSR", "PlusHairSway", "PlusGpuDrivenDGC", "PlusGPUBenchmark",
+        "PlusLook", "PlusPaint", "PlusFx", "PlusMiniature", "PlusSeaSwell", "PlusSeaWhitecaps", "PlusMirrorAvatars", "PlusAvatarReflection",
+        "PlusWaterMirror", "PlusSSR", "PlusHairSway", "PlusGpuDrivenDGC", "PlusGPUBenchmark", "PlusPhysical",
     };
     const char* const GRAPHICS[] = { "VertexShaderEnable", "WindLightUseAtmosShaders", "PresetGraphicActive",
                                      "FramePerSecondLimit", "UseOcclusion", "TextureMemory", LEVELS_REVISION_SETTING };

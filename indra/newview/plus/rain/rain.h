@@ -67,9 +67,15 @@ namespace plus::rain
     S32 snowLevel();
 
     // For the wet look: while it rains (and can be seen, as rainLevel()), the
-    // puddles' ripples (their tilt, and rings per cell and second); false
-    // while it does not.
-    bool wetLookRipples(F32& tilt, F32& rate);
+    // puddles' ripples (their tilt, and rings per cell and second) and the
+    // steady wind (m/s, world x east, y north); false while it does not.
+    bool wetLookRipples(F32& tilt, F32& rate, F32 (&wind)[2]);
+
+    // For the rain's sound (plus/rainaudio), which does not depend on whether the
+    // rain can be drawn: the weather's rain level now (0 none, 1 drizzle, 2 rain,
+    // 3 downpour; 0 while it snows), and the wind's speed in m/s (with its gusts).
+    S32 weatherRainLevel();
+    F32 weatherWindSpeed();
 }
 
 #endif // PLUS_RAIN_H

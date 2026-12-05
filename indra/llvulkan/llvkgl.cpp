@@ -477,6 +477,9 @@ void LLVKGL::install()
     LLRHI::sOITResolve = &oit_resolve;
     LLRHI::sOITSupported = &oit_supported;
     LLRHI::sOITSnapshotCheck = &oit_snapshot_check;
+    LLRHI::sOITAutoHybrid = &oit_auto_hybrid;
+    LLRHI::sOITAutoReset = &oit_auto_reset_state;
+    LLRHI::sOITAutoSnapshotEnd = &oit_auto_snapshot_end;
     // The alpha and material shaders' early outs (research/54, 59): only with
     // the features they need.
     if ((LLRHI::sAlphaFast || LLRHI::sMaterialFast) && !LLVKDevice::instance().hasAlphaEarlyOut())

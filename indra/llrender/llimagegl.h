@@ -239,6 +239,12 @@ public:
     static constexpr U32 ALPHA_PARTS_VALID = 1u << 30;
     static constexpr U32 ALPHA_PARTS_ONE   = 32767;
     U32 getAlphaParts() const { return mPlusAlphaParts.load(std::memory_order_relaxed); }
+    // Counts the alpha analyses (each one that writes getAlphaParts), of any image: plus/rain's snow map is drawn again
+    // when a texture it waited for may have been analysed (research/431).
+    static U32 plusAlphaGeneration() { return sPlusAlphaGeneration.load(std::memory_order_acquire); }
+    // Whether its alpha is analysed when its data comes (research/431: one that is not, an image with no alpha
+    // channel, of a format it cannot read or that its owner told not to, is waited for by nothing). Main thread.
+    bool plusAnalysesAlpha() const { return mNeedsAlphaAndPickMask && !sSkipAnalyzeAlpha; }
     // </plus>
 
     bool getIsResident(bool test_now = false); // not const
@@ -313,6 +319,9 @@ private:
     bool mIsMask;
     // <plus> hair sway: getAlphaParts (written where mIsMask is, on a worker thread for a small image)
     std::atomic<U32> mPlusAlphaParts{ 0 };
+    // research/431: mPlusAlphaParts written, and a step of sPlusAlphaGeneration
+    void setPlusAlphaParts(U32 parts);
+    static std::atomic<U32> sPlusAlphaGeneration;
     // </plus>
     bool mNeedsAlphaAndPickMask;
     LLAtomicU32 mAlphaAnalysisSerial; // for request tracking.

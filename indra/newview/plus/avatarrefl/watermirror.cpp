@@ -150,8 +150,8 @@ namespace
     // The texture units of the two samplers, not among the official reserved
     // uniforms: the two under the avatar reflection's (the last two). Other
     // plus samplers outside the reserved list take units from
-    // mActiveTextureChannels up (plus/ocean takes that one), so a program
-    // whose own units reach MAP_UNIT goes without the mirror.
+    // mActiveTextureChannels up, so a program whose own units reach MAP_UNIT
+    // goes without the mirror.
     constexpr S32 MAP_UNIT = (S32)LL_NUM_TEXTURE_LAYERS - 4;
     constexpr S32 DEPTH_UNIT = (S32)LL_NUM_TEXTURE_LAYERS - 3;
 

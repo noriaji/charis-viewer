@@ -35,6 +35,7 @@ ui        FSManipRotateJointTargetSize
 ui        FSShowChatChannel
 ui        FSShowChatType
 ui        PlusShowChatBar
+ui        LockToolbars
 ui        FSManipShowJointMarkers
 ui        FSPoserOnSaveConfirmOverwrite
 ui        FSPoserPelvisUnlockedForBvhSave
@@ -56,6 +57,13 @@ ui        PlusPoserMcpKeepToken
 ui        PlusPoseBridgeEnable
 ui        PlusPoseBridgeItem
 ui        PlusPoserMcpAllowUiSnapshot
+ui        PlusRainSound
+ui        PlusRainSoundVolume
+ui        PlusRainSoundOcclusion
+ui        PlusRainSoundIndoorHF
+ui        PlusRainSoundFloorGain
+ui        PlusRainSoundRoofGain
+ui        PlusRainSoundDropRate
 render    PlusHairSway
 sub       PlusHairSwayStrength PlusHairSway
 sub       PlusHairSwayMaxOffset PlusHairSway
@@ -97,6 +105,8 @@ backend   PlusOffscreenAvatarPeriod         # 画面外の人（座っていな�
 backend   PlusImpostorCapturesPerFrame        # インポスター撮影の上限。画質ではなく処理の仕組みで、公式との比較（list Official）でも効かせたまま（research/319）
 taste     PlusWetLook
 sub       PlusWetPuddles PlusWetLook
+sub       PlusWetPuddleReflect PlusWetLook
+sub       PlusWetPuddleWobble PlusWetLook
 sub       PlusWetAvatars PlusWetLook
 taste     PlusRain
 render    PlusSplash
@@ -105,14 +115,27 @@ sub       PlusRainWindDirection PlusRain
 sub       PlusRainSplashes PlusRain
 taste     PlusRainDropScale
 taste     PlusRainDropLength
-render    PlusRainEaves
+# research/432: 雨で濡らす・軒の雫・雪を積もらせるは天気（好み）。段では変えない（画質を当てても利用者の値のまま）
+sub       PlusRainEaves PlusRain
+sub       PlusRainWetAll PlusRain
 sub       PlusRainUmbrella PlusRain
 sub       PlusRainUmbrellaNames PlusRain
 taste     PlusSnow
 taste     PlusWeatherAllowParcel
 taste     PlusSkyWeather
-render    PlusSnowAccumulate
+taste     PlusSnowAccumulate
 taste     PlusSnowGround
+taste     PlusSnowGlint
+taste     PlusSnowGlintDensity
+# physlight (research/416, 417): physical light units. A switch of taste that changes how the sky and the lights are lit only under a sky that gives illuminances, so no quality level moves it.
+taste     PlusPhysicalLight
+sub       PlusPhysicalExposureBias PlusPhysicalLight
+sub       PlusPhysicalAdaptSpeed PlusPhysicalLight
+sub       PlusPhysicalLightCd PlusPhysicalLight
+taste     PlusSnowHeight
+taste     PlusSnowFootprints
+sub       PlusSnowOnObjects PlusSnowHeight
+sub       PlusSnowVolume PlusSnowHeight
 render    PlusVolumetric
 render    PlusVolumetricQuality
 sub       PlusVolumetricStrength PlusVolumetric
@@ -152,6 +175,10 @@ render    PlusNightCloudLift
 taste     PlusRainbow    # research/255: 天候の虹（好み。段では変えない）
 taste     PlusRainbowKind
 taste     PlusRainbowStrength
+taste     PlusLightning                # research/401: 雷（好み。段では変えない）
+sub       PlusLightningFlash       PlusLightning
+sub       PlusLightningVolume      PlusLightning
+sub       PlusLightningInPhoto     PlusLightning
 render    PlusVolumetricClouds
 sub       PlusCloudThickness PlusVolumetricClouds
 sub       PlusCloudDetail PlusVolumetricClouds
@@ -200,6 +227,9 @@ diag      PlusShadowZRound
 render    PlusShadowSkipFarSmall
 sub       PlusShadowSkipFarSmallDistance PlusShadowSkipFarSmall
 sub       PlusShadowSkipFarSmallRadius PlusShadowSkipFarSmall
+render    PlusPointShadows
+sub       PlusPointShadowRes PlusPointShadows
+sub       PlusPointShadowNear PlusPointShadows
 taste     PlusShadowSoftness
 taste     PlusShadowLightStep
 taste     PlusLook
@@ -210,10 +240,11 @@ ui        PlusLookRecent
 taste     PlusPaintStyle
 sub       PlusPaintStrength PlusPaintStyle
 sub       PlusPaintSnapshotOnly PlusPaintStyle
-transient PlusOcean    # 2026-10-31 廃止: 撮影ツールの欄と画質の段から外した。保存しない（Persist 0）
-sub       PlusOceanFoamSkip PlusOcean
-sub       PlusOceanSkipDryField PlusOcean
-sub       PlusOceanMinArea PlusOcean
+taste     PlusSeaSwell
+sub       PlusSeaSwellStrength PlusSeaSwell
+sub       PlusSeaSwellScale PlusSeaSwell
+sub       PlusSeaWhitecaps PlusSeaSwell
+diag      PlusSeaDebug
 taste     PlusFocusMode
 sub       PlusFocusPart PlusFocusMode
 sub       PlusFocusAvatar PlusFocusMode
@@ -252,6 +283,7 @@ ui        PlusInvExplorerDetail
 ui        PlusInvExplorerMinWidth
 ui        PlusInvExplorerDetailWidth
 ui        PlusInvExplorerColumns
+ui        PlusInvExplorerCenterThumbs
 ui        PlusInvExplorerColumnsWidth
 ui        PlusInvExplorerLeftWidth
 ui        FSInventoryCustomTabs
@@ -264,6 +296,8 @@ ui        PlusPhotoScreenFocusFrame
 snapshot  PlusPhotoShotBytesPerPixel
 ui        PlusQuickPrefsEditMode
 ui        PlusQuickPrefsSelectedControl
+ui        PlusFavoritesShowFolders
+ui        PlusFavoritesOpenFolders
 ui        PlusNudgeStepCm
 ui        PlusNudgeUnitCm
 sub       PlusUIFrameNotice PlusUiFrame
@@ -292,6 +326,10 @@ ui        PlusPhotoGuideOpacity
 ui        PlusPhotoGuideThickness
 diag      PlusGPUBenchmarkGPU
 diag      PlusGPUBenchmarkGBps
+diag      PlusGPUBenchmarkKey
+diag      PlusGPUBenchmarkAt
+diag      PlusGPUBenchmarkConfirmed
+backend   PlusGPUBenchmarkReuse
 diag      PlusGPUBenchmarkVulkanScaleNVIDIA
 diag      PlusGPUBenchmarkVulkanScaleOther
 ui        PlusUpdateCheck
@@ -315,6 +353,8 @@ backend   PlusMediaReapSeconds
 backend   PlusMediaReapDistance
 backend   PlusMediaReapTeleportSeconds
 backend   PlusMediaReapUISeconds
+backend   PlusMediaPackConsent            # ブラウザ・音楽/動画の部品（メディアパック）を尋ねるか（0 毎回尋ねる／1 尋ねずに取得／2 聞かない。research/415）
+backend   PlusMediaPackDeclineCount        # 「今はしない」を続けて選んだ回数（research/415）
 diag      PlusSelfFirstLog
 ui        PlusSupportURL
 ui        PlusReleaseNotesURL
@@ -438,6 +478,10 @@ ui        PlusKeywordsToast
 ui        PlusRmlUiWindows
 ui        PlusChatConsoleOn
 ui        PlusInvFolderIcons
+ui        FSShowInventoryThumbnailTooltips
+ui        FSInventoryThumbnailTooltipsDelay
+ui        PlusInvFolderFirstImageTip
+ui        PlusInvGalleryFolderPicture
 ui        PlusChatConsolePersistTime
 ui        PlusChatConsoleMaxLines
 ui        PlusChatTimeLocal
@@ -462,7 +506,6 @@ diag      PlusExitTimeLog
 diag      PlusFastExit
 diag      PlusExitWatchdog
 diag      PlusExitWatchdogSeconds
-render    PlusRainWetAll
 ui        PlusFlycamSpeedLevels
 ui        PlusFlycamHint
 ui        PlusFlycamMouseMode
@@ -566,6 +609,13 @@ backend   PlusFastTeleport
 taste     PlusDisableTeleportScreens
 ui        PlusWorldMapRegionInfo
 diag      PlusLoginTimeline
+backend   PlusInvLoginGuard
+backend   PlusLoginInvIdleViews
+diag      PlusInvViewsVerify
+backend   PlusLazyUIImages  # 起動の速さのスイッチ。画質のプリセットの対象外（段を動かしても変わらない）。非 preload の UI 画像を使う時まで作らない（research/414）
+backend   PlusEarlyVulkanInstance  # 起動の速さのスイッチ。画質のプリセットの対象外（段を動かしても変わらない）。Vulkan の instance を起動の早い時点で別スレッドで作る（research/414 V1）
+backend   PlusPipelineCacheReadAhead  # 起動の速さのスイッチ。画質のプリセットの対象外（段を動かしても変わらない）。pipeline cache のファイルを別スレッドで先に読む（research/414 V2）
+backend   PlusDeferGameControl  # 起動の速さのスイッチ。画質のプリセットの対象外。ゲームコントローラ入力の初期化を、最初に要る時（ログイン要求の後・環境設定のゲームコントロール・ワールドに入る前）まで遅らせる
 ui        RestrainedLove
 ui        RestrainedLoveDebug
 ui        RLVaDebugHideUnsetDuplicate

@@ -78,6 +78,10 @@ vec3 linear_to_srgb(vec3 c);
 vec3 plusRainbowOver(vec3 shown, vec3 view_dir);
 // </plus>
 
+// <plus> plus/lightning (research/401): the lightning's flash (skyLightningF.glsl)
+vec3 plusLightningOver(vec3 shown, vec3 view_dir, float gain);
+// </plus>
+
 #define PI 3.14159265
 
 /////////////////////////////////////////////////////////////////////////
@@ -216,6 +220,7 @@ void main()
         color.rgb += halo_22;
         color.rgb *= 2.;
         color.rgb = plusRainbowOver(color.rgb, rel_pos_norm); // <plus> plus/rainbow (research/255) </plus>
+        color.rgb = plusLightningOver(color.rgb, rel_pos_norm, 1.0); // <plus> plus/lightning (research/401) </plus>
         color.rgb = clamp(color.rgb, vec3(0), vec3(5));
 
         frag_data[2] = vec4(0.0,0.0,0.0,GBUFFER_FLAG_SKIP_ATMOS);

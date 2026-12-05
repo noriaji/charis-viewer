@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!--
+  Media parts (plus/mediapack, research/415 3.1.1): the band at the bottom of the login screen that asks whether to get
+  the browser and the music/video parts. mediapackui.cpp makes it (like the update band: in login_panel_holder over the
+  login panel, 24 from the left and right and 12 from the bottom, above the update band when that is up, at the top in a
+  low window), only while the login screen waits and the user has not answered, and takes it away when the login starts.
+  The content is app_settings/plus/rmlui/mediapack_band.rml in a plus_rml_view filling the panel (RmlUi); the words are the
+  document's "[[name]]": the <string>s below. What the code composes (the question with the sizes, the boxes' words) is
+  panel_plus_mediapack_strings.xml's.
+  Size (1080 base): 976 x 46 with the details closed; open, 6 + 22 per row (the kinds that are missing, and the "from now on" row)
+  + 20 for the note more (150 with both kinds). The note is one line, cut with an ellipsis (the whole text in the tool tip).
+  ja: the longest button word, "今後は聞かない" (7 characters, about 119 at 17 px), fits its button (the word and 12 at each side).
+-->
+<panel
+ background_visible="false"
+ follows="left|right|bottom"
+ height="46"
+ layout="topleft"
+ mouse_opaque="false"
+ name="plus_mediapack_band"
+ width="976">
+    <string name="btn_get">Get</string>
+    <string name="tip_get">Gets what is ticked in Details (both by default) from github.com. You can go on using the viewer; the bottom right shows how far it is.</string>
+    <string name="btn_later">Not now</string>
+    <string name="tip_later">Asks again at the next start.</string>
+    <string name="btn_more">Details</string>
+    <string name="tip_more">Shows what is fetched, from where, and where it is kept.</string>
+    <string name="btn_never">Do not ask again</string>
+    <string name="tip_never">Does not ask any more. The parts can still be fetched from a window that needs them, and in Preferences > Setup.</string>
+    <string name="tip_close">Not now (asked again at the next start)</string>
+    <string name="chk_auto">From the next start on, get all the parts without asking (this time: what is ticked above)</string>
+    <string name="where">Fetched once from github.com. They are kept in %LOCALAPPDATA%\CharisViewer\media-pack and can be removed any time in Preferences > Setup. A new version of a part is asked about first.</string>
+    <plus_rml_view
+     name="body"
+     document="mediapack_band.rml"
+     follows="all"
+     layout="topleft"
+     left="0"
+     top="0"
+     width="976"
+     height="46" />
+</panel>

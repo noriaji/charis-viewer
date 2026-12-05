@@ -54,6 +54,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus.h"
+#include "plus/physlight/physlight.h"
 
 #include "ssgi.h"
 
@@ -338,7 +339,7 @@ namespace
         }
         // The light as softenLightF.glsl takes it (made linear).
         const LLColor4& diffuse = LLEnvironment::instance().getIsSunUp() ? gPipeline.mSunDiffuse : gPipeline.mMoonDiffuse;
-        const LLColor3 light = linearColor3(diffuse);
+        const LLColor3 light = linearColor3(diffuse) * (F32)plus::physlight::lightFactor(LLEnvironment::instance().getIsSunUp()); // physlight (research/416): times its factor (1 when not in use)
         const F32 brightest = llmax(light.mV[VRED], light.mV[VGREEN], light.mV[VBLUE]);
         return llfinite(brightest) ? llmax(SUNLIGHT_CAP_SCALE * brightest, MIN_LIGHT_CAP) : MIN_LIGHT_CAP;
     }

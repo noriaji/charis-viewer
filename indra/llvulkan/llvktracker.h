@@ -40,11 +40,13 @@
 // The tracker's lock (llvkgl's sLock; LLVKTracker::lock()). A recursive
 // mutex. Private base: std::lock_guard<std::recursive_mutex> on it does not
 // compile, so every lock goes through lock() here.
-// Research/156 T14 (LLRHI_TRACKER_SRW=1 at startup, off by default; Windows):
+// Research/156 T14 (on by default since research/398, LLRHI_TRACKER_SRW=0 at startup turns it off; Windows):
 // an SRW lock with its holder's thread id instead of the recursive mutex (a
 // call into the C++ runtime's DLL at every take): a nested take only moves
 // the depth, the first one takes the SRW lock. Chosen once, when the mutex
 // is made, never while it is held.
+// A release on another thread than the one that took the lock is a bug (as with the recursive mutex): noteForeignUnlock
+// only logs it, once; it is not a way the lock allows.
 class LLVKTrackerMutex : private std::recursive_mutex
 {
 public:

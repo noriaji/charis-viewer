@@ -206,6 +206,9 @@
 #include "llstatslistener.h"
 #include "llcleanup.h"
 #include "llrhi.h"
+// <plus> startup trace (research/412)
+#include "plus/loginfast/loginfast.h"
+// </plus>
 // <plus> detached UI windows (plus/detach)
 #include "plus/detach/detach.h"
 // </plus>
@@ -217,6 +220,7 @@
 // </plus>
 // <plus> the photo screen's key goes before the gestures (plus/photomode, f12-no-gesture)
 #include "plus/photomode/photokeys.h"
+#include "plus/windowmode/windowmode.h" // alt-enter-borderless
 // </plus>
 // <plus> chat-bar: ArrowKeysAlwaysMove while typing in the chat bar (plus/chatbar, research/334)
 #include "plus/chatbar/chatbarlayout.h"
@@ -2164,6 +2168,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
     U32 max_core_count = gSavedSettings.getU32("EmulateCoreCount");
     F32 max_gl_version = gSavedSettings.getF32("RenderMaxOpenGLVersion");
 
+    plus::loginfast::startMark("LLViewerWindow: begin"); // <plus> startup trace (research/412) </plus>
     mWindow = LLWindowManager::createWindow(this,
         p.title, p.name, p.x, p.y, p.width, p.height, 0,
         p.fullscreen,
@@ -2174,6 +2179,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         0,
         max_core_count,
         max_gl_version); //don't use window level anti-aliasing, windows only
+    plus::loginfast::startMark("createWindow done"); // <plus> startup trace (research/412) </plus>
 
     if (NULL == mWindow)
     {
@@ -2193,6 +2199,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         //immediately initialize shaders
         LLViewerShaderMgr::sInitialized = true;
         LLViewerShaderMgr::instance()->setShaders();
+        plus::loginfast::startMark("setShaders (early return)"); // <plus> startup trace (research/412) </plus>
     }
 
     if (!LLAppViewer::instance()->restoreErrorTrap())
@@ -2255,6 +2262,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         mWindowRectScaled.set(0, ll_round((F32)size.mY / mDisplayScale.mV[VY]), ll_round((F32)size.mX / mDisplayScale.mV[VX]), 0);
     }
 
+    plus::loginfast::startMark("window size / UI scale done"); // <plus> startup trace (research/412) </plus>
     LLFontManager::initClass();
 
     // fonts use an GL_UNSIGNED_BYTE image format,
@@ -2269,6 +2277,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         mDisplayScale.mV[VY],
         gDirUtilp->getAppRODataDir());
 
+    plus::loginfast::startMark("fonts done (LLFontGL::initClass)"); // <plus> startup trace (research/412) </plus>
     //
     // We want to set this stuff up BEFORE we initialize the pipeline, so we can turn off
     // stuff like AGP if we think that it'll crash the viewer.
@@ -2278,12 +2287,14 @@ LLViewerWindow::LLViewerWindow(const Params& p)
     // Initialize OpenGL Renderer
     LLVertexBuffer::initClass(mWindow);
     LL_INFOS("RenderInit") << "LLVertexBuffer initialization done." << LL_ENDL ;
+    plus::loginfast::startMark("LLVertexBuffer done; before gGL.init"); // <plus> startup trace (research/412) </plus>
     if (!gGL.init(true))
     {
         LLError::LLUserWarningMsg::show(LLTrans::getString("MBVideoDrvErr"));
         LL_ERRS() << "gGL not initialized" << LL_ENDL;
     }
 
+    plus::loginfast::startMark("gGL.init done; before LLFeatureManager (GPU benchmark)"); // <plus> startup trace (research/412) </plus>
     if (LLFeatureManager::getInstance()->isSafe()
         || (gSavedSettings.getS32("LastFeatureVersion") != LLFeatureManager::getInstance()->getVersion())
         || (gSavedSettings.getString("LastGPUString") != LLFeatureManager::getInstance()->getGPUString())
@@ -2293,6 +2304,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         gSavedSettings.setBOOL("ProbeHardwareOnStartup", false);
     }
 
+    plus::loginfast::startMark("LLFeatureManager done"); // <plus> startup trace (research/412) </plus>
     // If we crashed while initializng GL stuff last time, disable certain features
     if (gSavedSettings.getBOOL("RenderInitError"))
     {
@@ -2307,6 +2319,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
     gTextureList.init();
     LLViewerTextureManager::init() ;
     gBumpImageList.init();
+    plus::loginfast::startMark("image lists done"); // <plus> startup trace (research/412) </plus>
 
     // Create container for all sub-views
     LLView::Params rvp;
@@ -3213,6 +3226,22 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
         return true;
     }
 
+    // <plus> plus/windowmode (alt-enter-borderless): the key of the borderless switch (window_borderless_toggle, Alt+Enter by
+    // default) did its work in handleTranslatedKeyDown() (a global key, never eating a key); this press goes no further:
+    // not to the near-by chat (the official ENTER binding of start_chat matches any modifiers), a conversation window's own
+    // Alt+Enter, the flycam's focus release below, nor the menu bar. Before all of them, which would take the press first.
+    // The menu bar does not see this key, so the wait for the Alt key's release it began on the Alt press (only with
+    // UseAltKeyForMenus, off by default) is ended here: it would open the menus for the keys after
+    if (plus::windowmode::takeBorderlessKeyPress())
+    {
+        if (gMenuBarView)
+        {
+            gMenuBarView->resetMenuTrigger();
+        }
+        LLViewerEventRecorder::instance().logKeyEvent(key, mask);
+        return true;
+    }
+    // </plus>
     // <plus> plus/flycammouse (flycam-keys): in the flycam its letter keys and the space bar fly, as in the mouselook: a
     // control that kept the keyboard (a button or a check box of a floater clicked last) lets it go, or it would take
     // the space bar as a press and every key from the world
@@ -5357,7 +5386,7 @@ class LLSnapshotFullOIT
 {
 public:
     LLSnapshotFullOIT()
-        : mOIT(LLRHI::sOIT), mHybrid(LLRHI::sOITHybrid)
+        : mOIT(LLRHI::sOIT), mHybrid(LLRHI::sOITHybrid), mAuto(LLRHI::sOITAuto) // <plus> oit-auto </plus>
     {
         static LLCachedControl<bool> full(gSavedSettings, "RenderOITSnapshotFull", false);
         mActive = full && LLRHI::sVulkanGL && !LLRHI::oitForcedOff(); // <plus> low-rhi: LLRHI_OIT=0 (a safe start) keeps it off </plus>
@@ -5365,14 +5394,17 @@ public:
         {
             LLRHI::sOIT = true;
             LLRHI::sOITHybrid = false;
+            LLRHI::sOITAuto = false;    // <plus> oit-auto (research/418): full, and the auto state neither judges nor is reset meanwhile </plus>
         }
     }
     ~LLSnapshotFullOIT()
     {
+        if (LLRHI::sOITAutoSnapshotEnd) LLRHI::sOITAutoSnapshotEnd();   // <plus> oit-auto (research/418): the snapshot's own hybrid flag ends </plus>
         if (mActive)
         {
             LLRHI::sOIT = mOIT;
             LLRHI::sOITHybrid = mHybrid;
+            LLRHI::sOITAuto = mAuto;    // <plus> oit-auto </plus>
         }
     }
 
@@ -5380,6 +5412,7 @@ private:
     bool mActive = false;
     bool mOIT;
     bool mHybrid;
+    bool mAuto;     // <plus> oit-auto </plus>
     // <plus> plus/presets (research/101): the snapshot boost, the Charis enhancements at their best
     plus::presets::SnapshotBoost mPlusBoost;
     // </plus>

@@ -62,7 +62,8 @@ namespace plus::skyweather
             static LLCachedControl<bool> on(gSavedSettings, SETTING_ON, true);
             static LLCachedControl<S32> own_rain(gSavedSettings, SETTING_RAIN, 0);
             static LLCachedControl<S32> own_snow(gSavedSettings, SETTING_SNOW, 0);
-            if (!on)
+            // Not before LLEnvironment::createInstance() (initWindow's buffers ask the rain and the wet look, which ask here).
+            if (!on || !LLEnvironment::instanceExists())
             {
                 return false;
             }
@@ -131,11 +132,13 @@ namespace plus::skyweather
     void markFromLand(const LLSettingsBase::ptr_t& settings)
     {
         LLSkyWeather::markFromLand(settings);
+        LLSkyIlluminance::markFromLand(settings);   // physlight (research/416): the land's illuminance is other people's too
     }
 
     void markSkyLLSDFromLand(LLSD& sky)
     {
         LLSkyWeather::markSkyLLSDFromLand(sky);
+        LLSkyIlluminance::markSkyLLSDFromLand(sky);   // physlight (research/416)
     }
 
     bool hasAnyWeather(const LLSettingsBase::ptr_t& settings)

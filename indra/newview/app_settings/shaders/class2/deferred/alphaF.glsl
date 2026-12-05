@@ -86,6 +86,9 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen);
 float getAmbientClamp();
 
 void mirrorClip(vec3 pos);
+vec2 calcDistanceAttenuation(float distance, float falloff, float reach_m); // <plus> physlight (research/417) </plus>
+vec3 capPhysicalLight(vec3 light_value); // <plus> physlight (research/417) </plus>
+uniform float physical_light; // <plus> physlight (research/417) </plus>
 
 void sampleReflectionProbesLegacy(inout vec3 ambenv, inout vec3 glossenv, inout vec3 legacyenv,
         vec2 tc, vec3 pos, vec3 norm, float glossiness, float envIntensity, bool transparent, vec3 amblit_linear);
@@ -138,6 +141,15 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 diffuse, vec3 v, vec3 n, vec
         float dist_atten = clamp(1.0-(dist-1.0*(1.0-fa))/fa, 0.0, 1.0);
         dist_atten *= dist_atten;
         dist_atten *= 2.0f;
+        // <plus> physlight (research/417): the window and the inverse square (physical_light 0: as above, inv_sq 1)
+        float inv_sq = 1.0;
+        if (physical_light > 0.5)
+        {
+            vec2 phys = calcDistanceAttenuation(dist, fa - 1.0, inverted_la);
+            dist_atten = phys.x;
+            inv_sq = phys.y;
+        }
+        // </plus>
 
         if (dist_atten <= 0.0)
         {
@@ -158,7 +170,7 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 diffuse, vec3 v, vec3 n, vec
         if (da > 0)
         {
             lit = clamp(da * dist_atten, 0.0, 1.0);
-            col = lit * light_col * diffuse;
+            col = lit * light_col * diffuse * inv_sq; // <plus> physlight (research/417) </plus>
             amb_da += (da*0.5+0.5) * ambiance;
         }
         amb_da += (da*da*0.5 + 0.5) * ambiance;
@@ -170,8 +182,9 @@ vec3 calcPointLightOrSpotLight(vec3 light_col, vec3 diffuse, vec3 v, vec3 n, vec
 
         // no spec for alpha shader...
     }
+    col = capPhysicalLight(col); // <plus> physlight (research/417): held under physical units (RGBA16F), as it was when not </plus>
     float final_scale = 1.0;
-    if (classic_mode > 0)
+    if (classic_mode > 0 && physical_light < 0.5) // <plus> physlight (research/417) </plus>
         final_scale = 0.9;
     col = max(col * final_scale, vec3(0));
     return col;

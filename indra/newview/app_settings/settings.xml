@@ -9385,13 +9385,13 @@
     <key>RenderOITMode</key>
     <map>
       <key>Comment</key>
-      <string>Order-independent transparency (Vulkan only): 0 = off (sorted alpha), 1 = only where avatar alpha is (hybrid), 2 = all alpha (full). The env vars LLRHI_OIT and LLRHI_OIT_HYBRID override it.</string>
+      <string>Order-independent transparency (Vulkan only): 0 = off (sorted alpha), 1 = only where avatar alpha is (hybrid), 2 = all alpha (full), 3 = auto (full, and hybrid where full runs out of room for its lists; research/418). The env vars LLRHI_OIT and LLRHI_OIT_HYBRID override it; LLRHI_OIT_AUTO=0 makes 3 the same as 2.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>U32</string>
       <key>Value</key>
-      <integer>2</integer>
+      <integer>3</integer>
     </map>
     <key>RenderOITSnapshotFull</key>
     <map>

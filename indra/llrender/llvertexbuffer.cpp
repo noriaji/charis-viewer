@@ -2077,6 +2077,23 @@ U32 LLVertexBuffer::getAttributes(U32 data_mask, LLRHI::DirectDraw::Attribute* o
 U32 LLVertexBuffer::getAttributeLayout(U32 data_mask, LLRHI::DirectDraw::Attribute* out, const U32* offsets)
 {
     auto offset_of = [offsets](AttributeType type) { return offsets ? offsets[type] : 0u; };
+    static_assert(TYPE_COLOR == LLRHI::DirectDraw::Attribute::LOCATION_COLOR && TYPE_EMISSIVE == LLRHI::DirectDraw::Attribute::LOCATION_EMISSIVE,
+                  "the pool's names of the colour and glow locations (fullbright-diag3 fix)");
+    // fullbright-diag3 fix: the scene's records tell the colour's key's two arrays apart by a mark only
+    // (LLVKAttribPool's streams_served), not by stride: their elements must be as large. sTypeSize is
+    // defined in this file but not constexpr (no static_assert): checked once, in case a merge changes it.
+    static const bool sColorGlowSizes = []()
+    {
+        const bool same = sTypeSize[TYPE_COLOR] == sTypeSize[TYPE_EMISSIVE];
+        if (!same)
+        {
+            LL_WARNS("RHI") << "the colour and glow elements differ in size (" << sTypeSize[TYPE_COLOR] << ", " << sTypeSize[TYPE_EMISSIVE]
+                            << "): the scene records' stream check (fullbright-diag3 fix) assumes them as large" << LL_ENDL;
+        }
+        return same;
+    }();
+    llassert(sColorGlowSizes);
+    (void)sColorGlowSizes;
     U32 count = 0;
     auto add = [&](AttributeType loc, U32 size, U32 type, bool normalized, bool integer, U32 stride, U32 offset)
     {
@@ -2121,6 +2138,13 @@ U32 LLVertexBuffer::getAttributeLayout(U32 data_mask, LLRHI::DirectDraw::Attribu
         //bind emissive instead of color pointer if emissive is present
         const U32 offset = (data_mask & MAP_EMISSIVE) ? offset_of(TYPE_EMISSIVE) : offset_of(TYPE_COLOR);
         add(TYPE_COLOR, 4, GL_UNSIGNED_BYTE, true, false, sTypeSize[TYPE_COLOR], offset);
+        // fullbright-diag3 fix (research/419): reading the glow array, it names it (as TEXTURE_INDEX
+        // names the positions): the attribute pool keeps it in the glow's stream, not in the colour's
+        if ((data_mask & MAP_EMISSIVE) && LLRHI::sSceneStreamFix)
+        {
+            out[count - 1].source = TYPE_EMISSIVE;
+            out[count - 1].source_offset = 0;
+        }
     }
     if (data_mask & MAP_EMISSIVE)
     {
@@ -2129,6 +2153,12 @@ U32 LLVertexBuffer::getAttributeLayout(U32 data_mask, LLRHI::DirectDraw::Attribu
         if (!(data_mask & MAP_COLOR))
         { //map emissive to color channel when color is not also being bound to avoid unnecessary shader swaps
             add(TYPE_COLOR, 4, GL_UNSIGNED_BYTE, true, false, sTypeSize[TYPE_EMISSIVE], offset_of(TYPE_EMISSIVE));
+            // fullbright-diag3 fix (research/419): as above
+            if (LLRHI::sSceneStreamFix)
+            {
+                out[count - 1].source = TYPE_EMISSIVE;
+                out[count - 1].source_offset = 0;
+            }
         }
     }
     if (data_mask & MAP_WEIGHT)

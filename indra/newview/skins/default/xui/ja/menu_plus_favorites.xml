@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<context_menu name="plus_favorites_menu">
+	<menu_item_call label="開く" name="open"/>
+	<menu_item_call label="テレポート" name="teleport"/>
+	<menu_item_call label="ランドマークの詳細" name="about"/>
+	<menu_item_call label="有効にする" name="activate"/>
+	<menu_item_call label="無効にする" name="deactivate"/>
+	<menu_item_call label="着る" name="wear"/>
+	<menu_item_call label="追加で着る" name="wear_add"/>
+	<menu_item_call label="脱ぐ" name="take_off"/>
+	<menu_item_call label="編集" name="edit"/>
+	<menu_item_call label="タッチ" name="touch"/>
+	<menu_item_call label="インベントリで表示" name="show"/>
+	<menu_item_call label="プロパティ" name="properties"/>
+	<menu_item_call label="名前の変更" name="rename"/>
+	<menu_item_call label="共有" name="share"/>
+	<menu_item_call label="コピー" name="copy"/>
+	<menu_item_call label="切り取り" name="cut"/>
+	<menu_item_call label="貼り付け" name="paste"/>
+	<menu_item_call label="削除" name="delete"/>
+	<menu_item_call label="お気に入りから外す" name="unfavorite"/>
+</context_menu>

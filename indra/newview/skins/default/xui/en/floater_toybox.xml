@@ -84,6 +84,7 @@
     left="20"
     right="-20"
     top="366" />
+  <!-- plus toolbar-menu: disabled_control on the two buttons below -->
   <button
     follows="left|bottom|right"
     height="23"
@@ -92,6 +93,7 @@
     layout="topleft"
     left="185"
     name="btn_clear_all"
+    disabled_control="LockToolbars"
     top="385"
     width="130">
     <button.commit_callback function="Toybox.ClearAll" />
@@ -104,8 +106,10 @@
     layout="topleft"
     left="335"
     name="btn_restore_defaults"
+    disabled_control="LockToolbars"
     top="385"
     width="130">
     <button.commit_callback function="Toybox.RestoreDefaults" />
   </button>
+  <!-- /plus -->
 </floater>

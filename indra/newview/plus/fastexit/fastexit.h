@@ -28,13 +28,18 @@
 // The flow (the state table is in research/276 7.1; main thread only):
 //   F0  the quit is requested and the floaters are closed (the official code, window shown; an unsaved
 //       edit is asked about here and the quit can still be cancelled).
-//   F1  commit(): the window is hidden, the sound, the media and the voice are silenced (audio_update_volume
-//       reads hidden()) and a named mutex says "closing" (a viewer started now waits for it,
-//       waitForClosingInstance). The official idleShutdown goes on (uploads, LogoutRequest, the wait for the
-//       LogoutReply); display() takes its own not-visible branch.
-//   F2  LLAppViewer::fastExit(): the saves of LLAppViewer::cleanup() that matter (the UI is taken apart for the
-//       state its panels write, then the settings and caches), then terminate(). The world, the textures and
-//       the threads are not destroyed or joined.
+//   F1  commit(): the Vulkan presents are closed (a present under way is waited for, 500 ms at most;
+//       research/425), then the window is hidden, the sound, the media and the voice are silenced
+//       (audio_update_volume reads hidden()) and a named mutex says "closing" (a viewer started now waits for
+//       it, waitForClosingInstance). The exit guard is armed (exitwatch::armGuard, a deadline 45 s later; also
+//       with PlusExitWatchdog off when the present wait ran out): a stop before fastExit(), such as a main
+//       loop that blocks on the queue, is ended by it. The official
+//       idleShutdown goes on (uploads, LogoutRequest, the wait for the LogoutReply); display() takes its own
+//       not-visible branch (and no image is acquired).
+//   F2  LLAppViewer::fastExit(): the exit guard's deadline moves to now + 45 s at least, the saves of
+//       LLAppViewer::cleanup() that matter (the UI is taken apart for the state its panels write, then the
+//       settings and caches), the Vulkan waits (research/425, limited), then terminate(). The world, the
+//       textures and the threads are not destroyed or joined.
 // Off (PlusFastExit false, or LLRHI_FAST_EXIT=0, or a rare exit such as "purge the cache on exit"): the
 // official cleanup runs as before.
 namespace plus::fastexit
@@ -43,7 +48,7 @@ namespace plus::fastexit
     // once, at the first call (the first quit request).
     bool wanted();
 
-    // F1. Hides the main window, silences the sound, the voice and the internet stream, takes the "closing" mutex. Idempotent; a quit that is
+    // F1. Closes the Vulkan presents (LLRHI::onExitWindowHide), hides the main window, silences the sound, the voice and the internet stream, takes the "closing" mutex. Idempotent; a quit that is
     // cancelled after it (the window comes back) is not possible: it is called after the last point
     // where the quit can be cancelled.
     void commit();

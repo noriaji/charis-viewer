@@ -52,11 +52,14 @@
 #include "llskinningutil.h"
 
 // <plus>
+#include "plus/loginfast/loginfast.h" // startup trace (research/413)
 #include "plus/avatarrefl/avatarrefl.h"
 #include "plus/derez/derez.h" // research/257: gDeferredDerezProgram
+#include "plus/pointshadow/pointshadow.h" // research/188: the point light shadow programs
 #include "plus/ssr/ssr.h"
 #include "plus/temporal/motion.h"
 #include "plus/shaderreload/shaderreload.h"
+#include "plus/sea/sea.h" // research/402
 // </plus>
 
 static LLStaticHashedString sTexture0("texture0");
@@ -167,6 +170,8 @@ LLGLSLShader            gDeferredAvatarAlphaProgram;
 LLGLSLShader            gDeferredLightProgram;
 LLGLSLShader            gDeferredMultiLightProgram[16];
 LLGLSLShader            gDeferredSpotLightProgram;
+LLGLSLShader            gDeferredPointShadowProgram; // <plus> research/188 </plus>
+LLGLSLShader            gDeferredPointShadowFullProgram; // <plus> research/188 </plus>
 LLGLSLShader            gDeferredMultiSpotLightProgram;
 LLGLSLShader            gDeferredSunProgram;
 LLGLSLShader            gDeferredSunProbeProgram;
@@ -845,7 +850,9 @@ void LLViewerShaderMgr::setShaders()
     {
         gViewerWindow->setCursor(UI_CURSOR_ARROW);
     }
+    plus::loginfast::startMark("setShaders: before createGLBuffers"); // <plus> startup trace (research/413) </plus>
     gPipeline.createGLBuffers();
+    plus::loginfast::startMark("setShaders: createGLBuffers done"); // <plus> startup trace (research/413) </plus>
 
     finalizeShaderList();
     } // <plus> research/250 </plus>
@@ -1084,6 +1091,8 @@ bool LLViewerShaderMgr::loadShadersWater()
             gWaterProgram.addPermutation("HAS_SUN_SHADOW", "1");
         }
 
+        plus::sea::addWaterShaderDefine(gWaterProgram); // <plus> plus/sea (research/402): PLUS_SEA_SWELL while PlusSeaSwell is on </plus>
+
         gWaterProgram.mShaderGroup = LLGLSLShader::SG_WATER;
         gWaterProgram.mShaderLevel = mShaderLevel[SHADER_WATER];
         mark_scene_world_draw_rows(gWaterProgram); // <plus> research/204 10 (vk-s4c2) </plus>
@@ -1223,6 +1232,9 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
         gDeferredSpotLightProgram.unload();
         gDeferredMultiSpotLightProgram.unload();
+        gDeferredPointShadowProgram.unload(); // <plus> research/188 </plus>
+        gDeferredPointShadowFullProgram.unload(); // <plus> research/188 </plus>
+        plus::pointshadow::setProgramsReady(false); // <plus> research/188 </plus>
         gDeferredSunProgram.unload();
         gDeferredBlurLightProgram.unload();
         gDeferredSoftenProgram.unload();
@@ -1859,6 +1871,47 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         success = gDeferredMultiSpotLightProgram.createShader();
         llassert(success);
     }
+
+    // <plus> plus/pointshadow (research/188): the point light with a shadow, one light at a time: the light's box
+    // (the camera is outside it) and a full-screen triangle (inside it). A failure to build them only leaves the
+    // shadows off (setting ignored), the rest of the deferred shaders are not affected.
+    plus::pointshadow::setProgramsReady(false); // the reload starts without them; the block below says when they are there
+    if (success)
+    {
+        bool ready = true;
+        LLGLSLShader* point_shadow_programs[] = { &gDeferredPointShadowProgram, &gDeferredPointShadowFullProgram };
+        for (LLGLSLShader* shader : point_shadow_programs)
+        {
+            const bool full = shader == &gDeferredPointShadowFullProgram;
+            shader->mName = full ? "Deferred PointLight Shadow Full Shader" : "Deferred PointLight Shadow Shader";
+            shader->mFeatures.isDeferred = true;
+            shader->mFeatures.hasFullGBuffer = true;
+            shader->mFeatures.hasShadows = true;
+            shader->mFeatures.hasSrgb = true;
+
+            shader->mShaderFiles.clear();
+            shader->mShaderFiles.push_back(make_pair("deferred/pointShadowV.glsl", GL_VERTEX_SHADER));
+            shader->mShaderFiles.push_back(make_pair("deferred/pointLightF.glsl", GL_FRAGMENT_SHADER));
+            shader->mShaderFiles.push_back(make_pair("deferred/pointShadowUtilF.glsl", GL_FRAGMENT_SHADER));
+            shader->mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+            shader->clearPermutations();
+            shader->addPermutation("PLUS_POINT_SHADOW", "1");
+            if (full)
+            {
+                shader->addPermutation("PLUS_POINT_FULLSCREEN", "1");
+            }
+            add_common_permutations(shader);
+
+            ready = shader->createShader() && ready;
+        }
+        plus::pointshadow::setProgramsReady(ready);
+        if (!ready)
+        {
+            LL_WARNS("PlusPointShadow") << "the point light shadow programs did not build: PlusPointShadows has no effect" << LL_ENDL;
+        }
+    }
+    // </plus>
 
     if (success)
     {
@@ -3048,6 +3101,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gEnvironmentMapProgram.mShaderFiles.push_back(make_pair("deferred/skyV.glsl", GL_VERTEX_SHADER));
         gEnvironmentMapProgram.mShaderFiles.push_back(make_pair("deferred/skyF.glsl", GL_FRAGMENT_SHADER));
         gEnvironmentMapProgram.mShaderFiles.push_back(make_pair("deferred/skyRainbowF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/rainbow (research/255) </plus>
+        gEnvironmentMapProgram.mShaderFiles.push_back(make_pair("deferred/skyLightningF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/lightning (research/401) </plus>
         gEnvironmentMapProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gEnvironmentMapProgram.mShaderGroup = LLGLSLShader::SG_SKY;
 
@@ -3067,6 +3121,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredWLSkyProgram.mShaderFiles.push_back(make_pair("deferred/skyV.glsl", GL_VERTEX_SHADER));
         gDeferredWLSkyProgram.mShaderFiles.push_back(make_pair("deferred/skyF.glsl", GL_FRAGMENT_SHADER));
         gDeferredWLSkyProgram.mShaderFiles.push_back(make_pair("deferred/skyRainbowF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/rainbow (research/255) </plus>
+        gDeferredWLSkyProgram.mShaderFiles.push_back(make_pair("deferred/skyLightningF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/lightning (research/401) </plus>
         gDeferredWLSkyProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gDeferredWLSkyProgram.mShaderGroup = LLGLSLShader::SG_SKY;
 
@@ -3088,6 +3143,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredWLCloudProgram.mShaderFiles.push_back(make_pair("deferred/cloudsV.glsl", GL_VERTEX_SHADER));
         gDeferredWLCloudProgram.mShaderFiles.push_back(make_pair("deferred/cloudsF.glsl", GL_FRAGMENT_SHADER));
         gDeferredWLCloudProgram.mShaderFiles.push_back(make_pair("deferred/skyRainbowF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/rainbow (research/255) </plus>
+        gDeferredWLCloudProgram.mShaderFiles.push_back(make_pair("deferred/skyLightningF.glsl", GL_FRAGMENT_SHADER)); // <plus> plus/lightning (research/401) </plus>
         gDeferredWLCloudProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gDeferredWLCloudProgram.mShaderGroup = LLGLSLShader::SG_SKY;
         gDeferredWLCloudProgram.addConstant( LLGLSLShader::SHADER_CONST_CLOUD_MOON_DEPTH ); // SL-14113
@@ -3111,6 +3167,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredWLCloudVolProgram.mShaderFiles.push_back(make_pair("deferred/cloudsV.glsl", GL_VERTEX_SHADER));
         gDeferredWLCloudVolProgram.mShaderFiles.push_back(make_pair("deferred/cloudsF.glsl", GL_FRAGMENT_SHADER));
         gDeferredWLCloudVolProgram.mShaderFiles.push_back(make_pair("deferred/skyRainbowF.glsl", GL_FRAGMENT_SHADER)); // plus/rainbow (research/255)
+        gDeferredWLCloudVolProgram.mShaderFiles.push_back(make_pair("deferred/skyLightningF.glsl", GL_FRAGMENT_SHADER)); // plus/lightning (research/401)
         gDeferredWLCloudVolProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gDeferredWLCloudVolProgram.mShaderGroup = LLGLSLShader::SG_SKY;
         gDeferredWLCloudVolProgram.addConstant( LLGLSLShader::SHADER_CONST_CLOUD_MOON_DEPTH ); // as the 2D clouds'

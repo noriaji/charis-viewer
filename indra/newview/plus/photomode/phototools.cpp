@@ -392,28 +392,6 @@ namespace plus::photomode
             return control ? control->getSaveValue() : LLSD();
         }
 
-        // fix-round87: puts back a value in use and a saved value remembered together. A value in use
-        // that was not the saved one (an unsaved value: a test value of the MCP tools, posermcp/settingstools.cpp)
-        // goes back as an unsaved value again, so it never becomes the user's saved setting.
-        void putBack(const std::string& key, const LLSD& value, const LLSD& saved)
-        {
-            LLControlVariable* control = gSavedSettings.getControl(key);
-            if (!control)
-            {
-                return;
-            }
-            if (llsd_equals(value, saved))
-            {
-                control->setValue(value); // the plain case: the saved value, no unsaved one over it
-                return;
-            }
-            if (!llsd_equals(control->getSaveValue(), saved))
-            {
-                control->setValue(saved);
-            }
-            control->setValue(value, false);
-        }
-
         std::map<std::string, LLSD> sBaseline;
         std::map<std::string, LLSD> sBaselineSaved;   // the saved values then (fix-round87)
         bool                        sBaselineTaken = false;
@@ -426,7 +404,7 @@ namespace plus::photomode
                 return;
             }
             const auto saved = sBaselineSaved.find(key);
-            putBack(key, it->second, saved != sBaselineSaved.end() ? saved->second : it->second);
+            putBackSetting(key, it->second, saved != sBaselineSaved.end() ? saved->second : it->second);
         }
 
         // The settings of the items that do not rebuild the pipeline: what compare and the
@@ -859,6 +837,27 @@ namespace plus::photomode
         gSavedSettings.setString("PlusPhotoPreset", "");
     }
 
+    // fix-round87: a value in use that was not the saved one (an unsaved value: a test value of the MCP tools,
+    // posermcp/settingstools.cpp) goes back as an unsaved value again, so it never becomes the user's saved setting.
+    void putBackSetting(const std::string& key, const LLSD& value, const LLSD& saved)
+    {
+        LLControlVariable* control = gSavedSettings.getControl(key);
+        if (!control)
+        {
+            return;
+        }
+        if (llsd_equals(value, saved))
+        {
+            control->setValue(value); // the plain case: the saved value, no unsaved one over it
+            return;
+        }
+        if (!llsd_equals(control->getSaveValue(), saved))
+        {
+            control->setValue(saved);
+        }
+        control->setValue(value, false);
+    }
+
     void compareBegin()
     {
         if (sComparing)
@@ -926,7 +925,7 @@ namespace plus::photomode
             // fix-round100: a test value of the MCP tools that the MCP let go of meanwhile (it stopped)
             // is not brought back: the user's saved value is.
             const bool let_go = sCompareWasTest.count(key) && !plus::posermcp::isTestValue(key, value);
-            putBack(key, let_go ? saved_value : value, saved_value);
+            putBackSetting(key, let_go ? saved_value : value, saved_value);
         }
         sCompareKept.clear();
         sCompareKeptSaved.clear();

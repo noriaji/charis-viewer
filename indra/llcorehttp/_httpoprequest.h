@@ -42,6 +42,7 @@
 #include "_refcounted.h"
 
 #include "httpheaders.h"
+#include "httpresponse.h" // <plus> login timeline (research/397) </plus>
 #include "httpoptions.h"
 
 namespace LLCore
@@ -218,6 +219,10 @@ public:
     HttpHeaders::ptr_t  mReplyHeaders;
     std::string         mReplyConType;
     int                 mReplyRetryAfter;
+    // <plus> login timeline (research/397): curl's numbers, read in completeRequest() before the handle goes
+    // (the worker writes, the reply carries them to the main thread)
+    HttpResponse::TransferStats mPlusStats;
+    // </plus>
 
     // Policy data
     int                 mPolicyRetries;

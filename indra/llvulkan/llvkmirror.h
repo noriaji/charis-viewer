@@ -95,6 +95,10 @@ public:
     // alone, as the device and the targets stay until exit). A later frame
     // with another window starts it again.
     void stopPresentThread();
+    // research/425 (fast exit): no present reaches the driver from here (LLVKDevice::closePresentsForExit), and the
+    // present thread's work in hand is waited for, at most wait_ms. True when it is idle. Main thread; the
+    // thread is not stopped (it ends with the process). Calling it again is harmless.
+    bool quiesceForExit(U32 wait_ms);
     bool isReady() const { return mCommandPool != VK_NULL_HANDLE; }
 
     // Frame lifetime. beginFrame resizes the default framebuffer if needed.
@@ -137,10 +141,12 @@ public:
     // a window's present cost the main thread 1 to 3 ms on NVIDIA). Returns
     // once it has presented all it was handed: before anything else touches
     // those swapchains (acquire, recreation, results, destruction).
+    // (With LLRHI_PRESENT_MAIN_LAST, when the main window presents on the frame's thread, the other windows
+    // present there too, just before it: research/426.)
     void waitExtraPresents();
     // research/179 6.6 4 (LLRHI::sPresentThread): without VSync, the main
     // window's present goes to the present thread too (first, before the
-    // other windows'), so the frame's thread does not sit in vkQueuePresentKHR.
+    // other windows'; after them with LLRHI_PRESENT_MAIN_LAST, research/426), so the frame's thread does not sit in vkQueuePresentKHR.
     // Until it has returned nothing may touch that swapchain: the thread that
     // presents calls waitMainPresent before it does (endFrame does too, before
     // its acquire). The frame's thread, or one that holds the tracker lock for
@@ -342,7 +348,7 @@ public:
         F64 submit = 0.0;           // vkQueueSubmit
         F64 present = 0.0;          // vkQueuePresentKHR
         F64 other_windows = 0.0;    // detached windows (research/87): acquire (never waits) and blit recorded
-        F64 other_presents = 0.0;   // handing their presents to the present thread
+        F64 other_presents = 0.0;   // handing their presents to the present thread (or making them here, before the main window's: LLRHI_PRESENT_MAIN_LAST)
         // research/179 6.6 4: the main window's presents on the present thread.
         U32 main_presents = 0;      // presented there (the period's)
         F64 main_present_call = 0.0;    // its vkQueuePresentKHR (on that thread)

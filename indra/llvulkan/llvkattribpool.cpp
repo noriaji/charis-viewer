@@ -34,6 +34,7 @@
 #include "llvkdevice.h"
 #include "llvkmirror.h"
 #include "llvktracker.h"
+#include "lltimer.h"         // fullbright-diag3: the drop lines per second
 
 #include "vk_mem_alloc.h"
 #include "llvkdispatch.h"     // after VMA: it declares members with Vulkan function names
@@ -52,6 +53,40 @@
 namespace
 {
     using GLName = LLVKTracker::GLName;
+
+    // fullbright-diag2 (research/419): LLRHI_SCENE_FULLBRIGHT_DIAG=1, read once (numberDiag).
+    const bool sDiag = LLRHI::envSet("LLRHI_SCENE_FULLBRIGHT_DIAG");
+    constexpr size_t DIAG_UNSEEN_MAX = 65536;
+
+    // fullbright-diag3 (research/419): why a place by number went (numbered_drop's callers, one
+    // each; DROP_UNPLACED: numbered_unplace, the place goes and the entry stays).
+    enum DropWhy : U8
+    {
+        DROP_SWITCH,            // the numbers' switches changed (every place)
+        DROP_IDLE,              // not drawn for IDLE_FRAMES
+        DROP_DRAW_LAYOUT,       // place_numbered: the draw's GL names, index type or counts are not the place's (other_layout)
+        DROP_DRAW_OTHER,        // place_numbered: the draw reads an array the place copied with another stride or start (copied Other)
+        DROP_UNPLACED,          // place_numbered: an attribute that can never be copied (numbered_unplace)
+        DROP_WRITE_LAYOUT,      // numbered_write: the write's layout is not the place's
+        DROP_WRITE_NOT_PLACED,  // numbered_write: the place was not copyable
+        DROP_WRITE_UNALIGNED,   // numbered_write: not whole indices
+        DROP_WRITE_INDEX,       // numbered_write: an index past the pair's vertices
+        DROP_WRITE_MOVE,        // numbered_write: read this frame and could not move
+        DROP_WRITE_STAGING,     // numbered_write: no staging room (budget, ring, no frame)
+        DROP_WRITE_STREAM,      // numbered_write: no stream for a copied array
+        DROP_LAYOUT,            // numbers_layout: LLVertexBuffer's layout changed
+        DROP_RELEASE,           // numbers_release: the vertex buffer went
+        DROP_COUNT,
+    };
+    const char* const DROP_NAMES[DROP_COUNT] = {
+        "switch", "idle", "draw layout", "draw other array", "unplaced", "write layout", "write not placed", "write unaligned",
+        "write index", "write move", "write staging", "write stream", "layout", "release",
+    };
+    constexpr U32 DIAG_DROP_LINES = 400;
+    constexpr U32 DIAG_DROP_PER_SECOND = 3;     // lines for a number and reason
+    constexpr U32 DIAG_DRAWS_KEPT = 6;          // draws of a watched number kept for its frame
+    constexpr U32 DIAG_ATTRS_KEPT = 8;
+    constexpr U32 DIAG_WATCH_MAX = 256;
 
     // A chunk's vertex range (every stream has room for this many vertices) and
     // its index buffer (32-bit indices). The first chunk holds most scenes
@@ -216,11 +251,31 @@ namespace
         // copies: the locations a draw can read from the place. Without the switch: the one bit
         // of `location`, as before.
         U32 locations = 0;
+        U64 diag_seq = 0;   // fullbright-diag2: the order of the array's last copy or write (sDiag only)
+        // fullbright-diag3 fix: the colour's location's key holds the glow array (the attribute that
+        // read it named the glow as its source, but the key is the location: no source streams).
+        bool glow_as_color = false;
     };
     inline U32 location_bit(U32 location)
     {
         return location < 32 ? 1u << location : 0u;
     }
+    // ==== stream serve rules: begin ====
+    // fullbright-diag3 fix (research/419; tools/selftest sim_vbhandles checks it): a place's arrays
+    // serve a record's when it copied every key the record reads and, if the record reads the
+    // colour's key, the array the record reads there. Relies on a key naming one array of a
+    // buffer, its stride the array's element: so for the colour's key, whichever array it holds,
+    // LLVertexBuffer's colour and glow elements must be as large (checked once in
+    // LLVertexBuffer::getAttributeLayout).
+    inline bool streams_served(const LLVKAttribPool::PlaceStreams& place, const LLVKAttribPool::WantStreams& want)
+    {
+        if (want.keys & ~place.keys)
+        {
+            return false;
+        }
+        return !(want.keys & location_bit(LLRHI::DirectDraw::Attribute::LOCATION_COLOR)) || place.color_from_glow == want.color_from_glow;
+    }
+    // ==== stream serve rules: end ====
     // Whether the pair has the array attribute `a` reads copied: Missing (copy it), Same (it is there with the
     // same stride and start; the attribute's location is noted among those the array serves, `noted` set when
     // that is new), Other (copied as another layout of the buffer: the caller drops the place and makes it again).
@@ -284,6 +339,7 @@ namespace
         U32 written_epoch = 0;
         U32 written_lo[MAX_COPIED + 1] = {};
         U32 written_hi[MAX_COPIED + 1] = {};
+        U64 diag_index_seq = 0;     // fullbright-diag2: the order of the indices' last copy or write (sDiag only)
     };
 
     // A dropped pair's ranges, free again once no frame in flight reads them.
@@ -369,6 +425,35 @@ namespace
         U32 forgotten = 0;
         U64 serials = 0;
         U64 number_writes = 0;                  // research/230 R2 (numberWriteSerial)
+        // fullbright-diag2 (sDiag only): the order of the places' copies and writes and of the GL
+        // writes that came without the number's write just before them (diag_unseen, by GL name);
+        // diag_pending: the GL name numbered_write was just given (its GL write comes next).
+        U64 diag_counter = 0;
+        GLName diag_pending = 0;
+        std::unordered_map<GLName, U64> diag_unseen;
+        bool diag_overflow = false;
+        // fullbright-diag3 (sDiag only): the numbers watched (sorted; LLVKAttribPool::diagWatch), the
+        // drops by reason (all numbers, and the watched ones), the lines given, the rate of each
+        // number x reason, and the draws of each watched number in its last frame.
+        struct DiagDraw
+        {
+            U32 first_index = 0, index_count = 0, first_vertex = 0, vertex_count = 0;
+            U32 attr_count = 0;
+            U32 keys[DIAG_ATTRS_KEPT] = {}, strides[DIAG_ATTRS_KEPT] = {}, starts[DIAG_ATTRS_KEPT] = {}, locations[DIAG_ATTRS_KEPT] = {};
+            char context[112] = {};
+        };
+        struct DiagDraws
+        {
+            U32 frame = U32_MAX;
+            U32 count = 0;          // this frame (those past DIAG_DRAWS_KEPT counted only)
+            DiagDraw draws[DIAG_DRAWS_KEPT];
+        };
+        std::vector<U32> diag_watch;
+        U64 diag_drops[DROP_COUNT] = {};
+        U64 diag_watched_drops[DROP_COUNT] = {};
+        U32 diag_drop_lines = 0;
+        std::unordered_map<U64, std::pair<U32, U32>> diag_rate;     // number x reason -> second, lines in it
+        std::unordered_map<U32, DiagDraws> diag_draws;              // watched numbers only
         U32 placements = 0;                     // placement numbers handed out (Entry::placement)
         void (*dropped)(GLName vertex_buffer) = nullptr;    // setDropCallback
         // Since the last takeStats.
@@ -491,6 +576,139 @@ namespace
         }
     }
 
+    // ---- fullbright-diag3 (research/419) ----
+    bool diag_watched(const Pool& p, U32 number)
+    {
+        return !p.diag_watch.empty() && std::binary_search(p.diag_watch.begin(), p.diag_watch.end(), number);
+    }
+
+    // A draw as a line's part keeps it: its ranges, its attributes (location, the pool's key when
+    // another, stride, the array's start) and what the viewer was drawing (LLRHI::sDiagDrawContext).
+    void diag_fill_draw(Pool::DiagDraw& w, const LLRHI::DirectDraw& d)
+    {
+        w.first_index = d.first_index;
+        w.index_count = d.index_count;
+        w.first_vertex = d.first_vertex;
+        w.vertex_count = d.vertex_count;
+        w.attr_count = llmin(d.attribute_count, DIAG_ATTRS_KEPT);
+        for (U32 k = 0; k < w.attr_count; ++k)
+        {
+            const LLRHI::DirectDraw::Attribute& a = d.attributes[k];
+            w.keys[k] = a.streamKey();
+            w.strides[k] = a.stride;
+            w.starts[k] = a.offset - llmin(a.offset, a.streamShift());
+            w.locations[k] = a.location;
+        }
+        const char* context = LLRHI::sDiagDrawContext ? LLRHI::sDiagDrawContext() : nullptr;
+        strncpy(w.context, context ? context : "", sizeof(w.context) - 1);
+        w.context[sizeof(w.context) - 1] = 0;
+    }
+
+    // A draw of a watched number, kept for its frame (place_numbered's entry).
+    void diag_note_draw(Pool& p, const LLRHI::DirectDraw& d, U32 frame)
+    {
+        Pool::DiagDraws& kept = p.diag_draws[d.vb];
+        if (kept.frame != frame)
+        {
+            kept.frame = frame;
+            kept.count = 0;
+        }
+        if (kept.count < DIAG_DRAWS_KEPT)
+        {
+            diag_fill_draw(kept.draws[kept.count], d);
+        }
+        ++kept.count;
+    }
+
+    void diag_write_draw(std::ostringstream& out, const Pool::DiagDraw& w)
+    {
+        out << "indices " << w.first_index << "+" << w.index_count << " verts " << w.first_vertex << "+" << w.vertex_count << " ["
+            << w.context << "] attrs";
+        for (U32 k = 0; k < w.attr_count; ++k)
+        {
+            out << " " << w.locations[k];
+            if (w.keys[k] != w.locations[k])
+            {
+                out << "<" << w.keys[k];
+            }
+            out << ":" << w.strides[k] << "@" << w.starts[k];
+        }
+    }
+
+    // A drop of the number's place, counted; told in a line while the number is watched (at most
+    // DIAG_DROP_PER_SECOND a second for a number and reason, DIAG_DROP_LINES in all). detail: what
+    // differed (made by the caller only for a watched number). drawing: the draw that dropped it.
+    // The line is made and written under the tracker's lock (the caller's): kept so on purpose, as the
+    // lines are few (DIAG_DROP_LINES in the run, DIAG_DROP_PER_SECOND a second for a number and reason)
+    // and only while LLRHI_SCENE_FULLBRIGHT_DIAG is on; a number not watched only counts.
+    void diag_drop(Pool& p, U32 number, DropWhy why, const char* detail, const LLRHI::DirectDraw* drawing)
+    {
+        ++p.diag_drops[why];
+        if (!diag_watched(p, number))
+        {
+            return;
+        }
+        ++p.diag_watched_drops[why];
+        if (p.diag_drop_lines >= DIAG_DROP_LINES)
+        {
+            return;
+        }
+        const U32 second = (U32)LLTimer::getTotalSeconds();
+        std::pair<U32, U32>& rate = p.diag_rate[((U64)number << 8) | why];
+        if (rate.first != second)
+        {
+            rate.first = second;
+            rate.second = 0;
+        }
+        if (++rate.second > DIAG_DROP_PER_SECOND)
+        {
+            return;
+        }
+        ++p.diag_drop_lines;
+        std::ostringstream out;
+        out << "[fbdiag] drop " << p.diag_drop_lines << "/" << DIAG_DROP_LINES << " (" << DROP_NAMES[why] << ") number " << number
+            << " frame " << LLVKTracker::frame() << ": " << (detail ? detail : "");
+        if (drawing)
+        {
+            Pool::DiagDraw w;
+            diag_fill_draw(w, *drawing);
+            out << "; drawing: ";
+            diag_write_draw(out, w);
+        }
+        const auto kept = p.diag_draws.find(number);
+        if (kept != p.diag_draws.end() && kept->second.frame == p.frame && kept->second.count)
+        {
+            out << "; this frame's draws of the number (" << kept->second.count << "):";
+            for (U32 i = 0; i < llmin(kept->second.count, DIAG_DRAWS_KEPT); ++i)
+            {
+                out << " {" << i << ": ";
+                diag_write_draw(out, kept->second.draws[i]);
+                out << "}";
+            }
+        }
+        LL_INFOS("FullbrightDiag") << out.str() << LL_ENDL;
+    }
+
+    // other_layout's fields, old (the place's) -> new, those that differ marked with !.
+    void diag_layout_text(char* out, size_t size, const Entry& e, U32 vertex_buffer, U32 index_buffer, U32 index_type, U32 vertices,
+                          U32 indices)
+    {
+        snprintf(out, size, "gl vb %u->%u%s ib %u->%u%s index type 0x%x->0x%x%s verts %u->%u%s indices %u->%u%s", e.vertex_buffer,
+                 vertex_buffer, e.vertex_buffer != vertex_buffer ? "!" : "", e.index_buffer, index_buffer,
+                 e.index_buffer != index_buffer ? "!" : "", e.index_type, index_type, e.index_type != index_type ? "!" : "", e.vertices,
+                 vertices, e.vertices != vertices ? "!" : "", e.indices, indices, e.indices != indices ? "!" : "");
+    }
+
+    // A drop with no detail but its reason.
+    inline void diag_drop_plain(Pool& p, U32 number, DropWhy why)
+    {
+        if (sDiag)
+        {
+            diag_drop(p, number, why, "", nullptr);
+        }
+    }
+    // ---- end of fullbright-diag3 ----
+
     // A number's place goes: its ranges back to the pool once no frame in
     // flight reads them (as drop()), its slot for another place. No drop
     // callback (the probe lists keep pairs by name only): a ticket by number
@@ -594,6 +812,10 @@ namespace
             {
                 for (U32 number = 1; number < (U32)p.numbers.size(); ++number)
                 {
+                    if (sDiag && p.numbers[number].pair)
+                    {
+                        diag_drop_plain(p, number, DROP_SWITCH);    // fullbright-diag3
+                    }
                     numbered_drop(p, number);
                 }
             }
@@ -630,9 +852,31 @@ namespace
     }
 
     // LLVKTracker's buffer callback: GL wrote the buffer or deleted it.
+    // fullbright-diag2 (sDiag): a GL write into `name`. The one numbered_write was given just
+    // before it is its number's (paired); any other is noted, in order.
+    void diag_note_changed(Pool& p, GLName name)
+    {
+        const bool paired = name == p.diag_pending;
+        p.diag_pending = 0;
+        if (paired)
+        {
+            return;
+        }
+        if (p.diag_unseen.size() >= DIAG_UNSEEN_MAX && p.diag_unseen.find(name) == p.diag_unseen.end())
+        {
+            p.diag_overflow = true;
+            return;
+        }
+        p.diag_unseen[name] = ++p.diag_counter;
+    }
+
     void on_buffer_changed(GLName name)
     {
         Pool& p = sPool;
+        if (sDiag)
+        {
+            diag_note_changed(p, name);
+        }
         bool had = false;
         auto it = p.entries.find(name);
         if (it != p.entries.end() && !is_forgotten(it->second))
@@ -691,6 +935,7 @@ namespace
             const U32 number = p.numbered[i].number;
             if (number && frame - p.numbered[i].used_frame > IDLE_FRAMES && !(p.scene_drawing && scene_interest(p, number)))
             {
+                diag_drop_plain(p, number, DROP_IDLE);      // fullbright-diag3
                 numbered_drop(p, number);
             }
         }
@@ -1102,6 +1347,7 @@ namespace
         c.stride = a.stride;
         c.offset = array_offset;
         c.locations = location_bit(key) | location_bit(a.location);
+        c.glow_as_color = a.colorFromGlow();    // fullbright-diag3 fix
         return CopyResult::Placed;
     }
 
@@ -1392,11 +1638,25 @@ namespace
             return false;
         }
         bool changed = false;   // research/198 5.5: a place made, or an attribute's array copied into it
+        if (sDiag && diag_watched(p, d.vb))
+        {
+            diag_note_draw(p, d, frame);    // fullbright-diag3
+        }
         if (n->pair)
         {
             Entry& e = p.numbered[n->pair - 1];
             if (other_layout(e, d.vertex_buffer, d.index_buffer, d.index_type, d.buffer_vertices, d.buffer_indices))
             {
+                if (sDiag)  // fullbright-diag3
+                {
+                    char detail[192] = "";
+                    if (diag_watched(p, d.vb))
+                    {
+                        diag_layout_text(detail, sizeof(detail), e, d.vertex_buffer, d.index_buffer, d.index_type, d.buffer_vertices,
+                                         d.buffer_indices);
+                    }
+                    diag_drop(p, d.vb, DROP_DRAW_LAYOUT, detail, &d);
+                }
                 numbered_drop(p, d.vb);     // a layout the number was not told of (made again below)
                 ++p.number_counts.relaid;
             }
@@ -1425,6 +1685,7 @@ namespace
             {
                 note_written(p, e, frame, MAX_COPIED, 0, e.indices);
                 changed = true;
+                e.diag_index_seq = sDiag ? ++p.diag_counter : 0;    // fullbright-diag2
             }
             U32 index = 0;
             if (!p.numbered_free.empty())
@@ -1462,6 +1723,25 @@ namespace
             const CopiedState state = copied_state(e, a, changed);
             if (state == CopiedState::Other)
             {
+                if (sDiag)  // fullbright-diag3: the array the place has under the key, and the one the draw reads
+                {
+                    char detail[192] = "";
+                    if (diag_watched(p, d.vb))
+                    {
+                        const U32 key = a.streamKey();
+                        for (U32 c = 0; c < e.copied_count; ++c)
+                        {
+                            if (e.copied[c].location == key)
+                            {
+                                snprintf(detail, sizeof(detail), "key %u (location %u): copied stride %u start %u (locations 0x%x), the draw's stride %u start %u",
+                                         key, a.location, e.copied[c].stride, e.copied[c].offset, e.copied[c].locations, a.stride,
+                                         a.offset - llmin(a.offset, a.streamShift()));
+                                break;
+                            }
+                        }
+                    }
+                    diag_drop(p, d.vb, DROP_DRAW_OTHER, detail, &d);
+                }
                 // Another layout of the same buffer: made again on its next draw.
                 numbered_drop(p, d.vb);
                 ++p.number_counts.relaid;
@@ -1478,12 +1758,19 @@ namespace
             }
             if (result == CopyResult::Never)
             {
+                if (sDiag)  // fullbright-diag3
+                {
+                    char detail[96] = "";
+                    snprintf(detail, sizeof(detail), "location %u stride %u offset %u", a.location, a.stride, a.offset);
+                    diag_drop(p, d.vb, DROP_UNPLACED, detail, &d);
+                }
                 numbered_unplace(p, index);
                 ++p.number_counts.never;
                 return false;
             }
             note_written(p, e, frame, e.copied_count - 1, 0, (U64)e.vertices * a.stride);
             changed = true;
+            e.copied[e.copied_count - 1].diag_seq = sDiag ? ++p.diag_counter : 0;  // fullbright-diag2
             if (shadow)
             {
                 shadow_stream(*shadow, e, e.copied_count - 1);
@@ -1527,6 +1814,10 @@ namespace
     // recorded) the place goes: made again at its next draw.
     void numbered_write(Pool& p, U32 number, const LLRHI::BufferLayout& now, bool indices, U32 offset, U32 size, const U8* src)
     {
+        if (sDiag)
+        {
+            p.diag_pending = indices ? now.index_buffer : now.vertex_buffer;   // fullbright-diag2: its GL write comes next
+        }
         NumberEntry* n = number_at(p, number);
         if (!n || !n->pair)
         {
@@ -1547,12 +1838,22 @@ namespace
         ++p.number_writes;
         if (other_layout(e, now.vertex_buffer, now.index_buffer, now.index_type, now.vertices, now.indices))
         {
+            if (sDiag)  // fullbright-diag3
+            {
+                char detail[192] = "";
+                if (diag_watched(p, number))
+                {
+                    diag_layout_text(detail, sizeof(detail), e, now.vertex_buffer, now.index_buffer, now.index_type, now.vertices, now.indices);
+                }
+                diag_drop(p, number, DROP_WRITE_LAYOUT, detail, nullptr);
+            }
             numbered_drop(p, number);
             ++p.number_counts.relaid;
             return;
         }
         if (!e.placed)
         {
+            diag_drop_plain(p, number, DROP_WRITE_NOT_PLACED);  // fullbright-diag3
             numbered_drop(p, number);   // not copyable before: tried again at its next draw
             return;
         }
@@ -1576,6 +1877,7 @@ namespace
             const U32 index_size = index32 ? 4 : 2;
             if (offset % index_size || size % index_size)
             {
+                diag_drop_plain(p, number, DROP_WRITE_UNALIGNED);   // fullbright-diag3
                 numbered_drop(p, number);   // not whole indices (LLVertexBuffer always writes whole ones)
                 ++p.number_counts.unaligned;
                 return;
@@ -1612,6 +1914,7 @@ namespace
                 }
                 if (max_index >= e.vertices)
                 {
+                    diag_drop_plain(p, number, DROP_WRITE_INDEX);   // fullbright-diag3
                     numbered_drop(p, number);
                     ++p.number_counts.dropped;
                     return;
@@ -1658,6 +1961,7 @@ namespace
             }
             if (!numbered_move(p, e, frame))
             {
+                diag_drop_plain(p, number, DROP_WRITE_MOVE);    // fullbright-diag3
                 numbered_drop(p, number);
                 ++p.number_counts.dropped;
                 return;
@@ -1678,6 +1982,7 @@ namespace
                 LLRHIVBCensus::count(!LLVKMirror::instance().isRecording() ? LLRHIVBCensus::C_POOL_NO_RECORD
                                      : cmd ? LLRHIVBCensus::C_POOL_STAGING_FAILED : LLRHIVBCensus::C_POOL_BUDGET);
             }
+            diag_drop_plain(p, number, DROP_WRITE_STAGING);     // fullbright-diag3
             numbered_drop(p, number);
             ++p.number_counts.dropped;
             return;
@@ -1727,6 +2032,7 @@ namespace
                 const Stream* stream = stream_for(p, e.chunk, c.location, c.stride, false);
                 if (!stream)
                 {
+                    diag_drop_plain(p, number, DROP_WRITE_STREAM);  // fullbright-diag3
                     numbered_drop(p, number);   // never so: copy_attribute made it (the copies recorded so far land in ranges that go)
                     ++p.number_counts.dropped;
                     return;
@@ -1743,6 +2049,10 @@ namespace
             const VkBufferCopy region = { ring_offset + at, target_offset, bytes };
             vkCmdCopyBuffer(cmd, ring, target, 1, &region);
             note_written(p, e, frame, piece.k, piece.rel, piece.rel + piece.count);
+            if (sDiag)  // fullbright-diag2
+            {
+                (piece.k == MAX_COPIED ? e.diag_index_seq : e.copied[piece.k].diag_seq) = ++p.diag_counter;
+            }
             at += bytes;
         }
         ++p.number_counts.writes;
@@ -2145,6 +2455,16 @@ namespace
         if (n && n->pair &&
             other_layout(p.numbered[n->pair - 1], now.vertex_buffer, now.index_buffer, now.index_type, now.vertices, now.indices))
         {
+            if (sDiag)  // fullbright-diag3
+            {
+                char detail[192] = "";
+                if (diag_watched(p, ref.id))
+                {
+                    diag_layout_text(detail, sizeof(detail), p.numbered[n->pair - 1], now.vertex_buffer, now.index_buffer, now.index_type,
+                                     now.vertices, now.indices);
+                }
+                diag_drop(p, ref.id, DROP_LAYOUT, detail, nullptr);
+            }
             numbered_drop(p, ref.id);
             ++p.number_counts.relaid;
         }
@@ -2164,6 +2484,10 @@ namespace
         if (!n)
         {
             return;
+        }
+        if (sDiag && n->pair)
+        {
+            diag_drop_plain(p, ref.id, DROP_RELEASE);   // fullbright-diag3
         }
         numbered_drop(p, ref.id);
         if (LLRHIVBCensus::sOn)
@@ -2252,11 +2576,23 @@ bool LLVKAttribPool::numberPlace(U32 number, NumberPlace& out)
     out.serial = e.serial;
     out.writes = e.writes;
     out.copied = 0;
+    out.streams = PlaceStreams();
     for (U32 k = 0; k < e.copied_count; ++k)
     {
         out.copied |= e.copied[k].locations;    // research/293 branch 1: the locations each array serves (the key's bit alone without the switch)
+        // fullbright-diag3 fix: and which arrays they are
+        out.streams.keys |= location_bit(e.copied[k].location);
+        if (e.copied[k].location == LLRHI::DirectDraw::Attribute::LOCATION_COLOR)
+        {
+            out.streams.color_from_glow = e.copied[k].glow_as_color;
+        }
     }
     return true;
+}
+
+bool LLVKAttribPool::streamsServed(const NumberPlace& place, const WantStreams& want)
+{
+    return streams_served(place.streams, want);
 }
 
 bool LLVKAttribPool::numbersTaken()
@@ -2272,6 +2608,84 @@ void LLVKAttribPool::setNumberListener(void (*listener)(U32 number))
 U64 LLVKAttribPool::numberWriteSerial()
 {
     return sPool.number_writes;
+}
+
+// fullbright-diag3 (research/419): the numbers whose drops are told (sorted, at most DIAG_WATCH_MAX).
+void LLVKAttribPool::diagWatch(const U32* numbers, U32 count)
+{
+    std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+    Pool& p = sPool;
+    if (!sDiag)
+    {
+        return;
+    }
+    p.diag_watch.assign(numbers, numbers + llmin(count, DIAG_WATCH_MAX));
+    std::sort(p.diag_watch.begin(), p.diag_watch.end());
+    p.diag_watch.erase(std::unique(p.diag_watch.begin(), p.diag_watch.end()), p.diag_watch.end());
+    for (auto it = p.diag_draws.begin(); it != p.diag_draws.end();)
+    {
+        it = diag_watched(p, it->first) ? std::next(it) : p.diag_draws.erase(it);   // only the watched numbers' draws kept
+    }
+    if (p.diag_rate.size() > 4096)
+    {
+        p.diag_rate.clear();
+    }
+}
+
+// The drops since the start by reason: all numbers, and (in brackets) the watched ones.
+std::string LLVKAttribPool::diagDropReport()
+{
+    std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+    const Pool& p = sPool;
+    if (!sDiag)
+    {
+        return std::string();
+    }
+    std::ostringstream out;
+    out << "place drops by reason (watched in brackets):";
+    for (U32 k = 0; k < DROP_COUNT; ++k)
+    {
+        out << " " << DROP_NAMES[k] << " " << p.diag_drops[k] << " (" << p.diag_watched_drops[k] << ")";
+    }
+    out << "; drop lines " << p.diag_drop_lines << "/" << DIAG_DROP_LINES << ", numbers watched " << p.diag_watch.size();
+    return out.str();
+}
+
+// fullbright-diag2 (research/419): reading only.
+bool LLVKAttribPool::numberDiag(U32 number, NumberDiag& out)
+{
+    std::lock_guard<LLVKTrackerMutex> lock(LLVKTracker::lock());
+    out = NumberDiag();
+    Pool& p = sPool;
+    if (!sDiag)
+    {
+        return false;
+    }
+    out.overflow = p.diag_overflow;
+    const NumberEntry* n = number_at(p, number);
+    if (!n || !n->pair)
+    {
+        return true;
+    }
+    const Entry& e = p.numbered[n->pair - 1];
+    out.placed = e.placed;
+    out.vertex_buffer = e.vertex_buffer;
+    out.index_buffer = e.index_buffer;
+    out.copied_count = e.copied_count;
+    out.writes = e.writes;
+    auto unseen = [&](GLName name) -> U64
+    {
+        const auto it = p.diag_unseen.find(name);
+        return it != p.diag_unseen.end() ? it->second : 0;
+    };
+    U64 oldest = ~0ull;
+    for (U32 k = 0; k < e.copied_count; ++k)
+    {
+        oldest = llmin(oldest, e.copied[k].diag_seq);
+    }
+    out.vertices_written_unseen = e.copied_count && unseen(e.vertex_buffer) > oldest;
+    out.indices_written_unseen = unseen(e.index_buffer) > e.diag_index_seq;
+    return true;
 }
 
 void LLVKAttribPool::numberInterest(U32 number, bool on)

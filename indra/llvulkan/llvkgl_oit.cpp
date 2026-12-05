@@ -27,6 +27,8 @@
 #include "llvkgl_internal.h"
 #include "llvkgl_drawpath.h"
 
+#include <chrono>
+
 #if LL_GL_FUNC_POINTER
 
 namespace llvkgl
@@ -84,6 +86,10 @@ namespace
     constexpr U32 OIT_SET_BINDINGS = 6;
     constexpr VkShaderStageFlags OIT_RESOLVE_STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     constexpr U32 OIT_HEADER_WORDS = OIT_HEADER_BYTES / 4;
+    constexpr U32 OIT_PROBE_WORD = 3;   // the header's word auto OIT's probe counts in (research/418)
+    // A snapshot's hybrid flag (F4) lasts until the snapshot ends (oit_auto_snapshot_end), and is dropped when no
+    // oit_snapshot_check (one per render of the snapshot) has come for this long.
+    constexpr F64 OIT_AUTO_SNAPSHOT_SECONDS = 30.0;
     // Layers this close behind each other count as one surface and go by
     // their priority (clothing layers lie less than the depth precision
     // apart, and a per-pixel depth sort would speckle them):
@@ -516,6 +522,59 @@ namespace
         }
     }
 
+    // Seconds on a clock that never goes back, from the first call (so never below 0): auto OIT's time.
+    F64 oit_auto_now()
+    {
+        using Clock = std::chrono::steady_clock;
+        static const Clock::time_point start = Clock::now();
+        return std::chrono::duration<F64>(Clock::now() - start).count();
+    }
+
+    const char* oit_auto_cause_text(OITAutoCause cause)
+    {
+        switch (cause)
+        {
+        case OITAutoCause::Limit: return "the lists near what they can grow to";
+        case OITAutoCause::Forecast: return "the lists are growing fast toward it";
+        case OITAutoCause::Stuck: return "the lists do not grow";
+        default: return "none";
+        }
+    }
+
+    // One read-back entry of a session for auto OIT (oit_harvest): its kind is what the session was (oit_begin);
+    // the judgement and the report are llvkgl_oitauto.h's. Auto off now (the mode changed, or a snapshot's full
+    // OIT is on): the entry is no use, the state stays as it is.
+    void oit_auto_sample(OITAutoKind kind, U32 count, U32 capacity, U32 probe, U64 pixels)
+    {
+        if (kind == OITAutoKind::None || !LLRHI::sOITAuto)
+        {
+            sOIT.auto_state.light_last = -1.0;   // no use: the gap it lies in is not counted (oit_auto_step does the same)
+            return;
+        }
+        OITAutoSample sample;
+        sample.kind = kind;
+        sample.count = count;
+        sample.capacity = capacity;
+        sample.probe = probe;
+        sample.pixels = pixels;
+        sample.reach = oit_auto_reach(pixels, sOITGrowLayers, sOIT.max_nodes);
+        OITAutoState& state = sOIT.auto_state;
+        const OITAutoCause was = state.cause;
+        const OITAutoAction action = oit_auto_step(state, sample, oit_auto_now());
+        if (action == OITAutoAction::Fell)
+        {
+            LL_INFOS("VKGL") << "OIT auto: hybrid from now on (" << oit_auto_cause_text(state.cause) << "): " << state.last_estimate
+                             << " nodes of " << sample.reach << " it can reach, back to full when the estimate stays under "
+                             << state.last_limit * OIT_AUTO_RETURN_PERCENT / 100
+                             << " for " << state.hold << " s" << LL_ENDL;
+        }
+        else if (action == OITAutoAction::Returned)
+        {
+            LL_INFOS("VKGL") << "OIT auto: full again (was hybrid: " << oit_auto_cause_text(was) << "), " << state.last_estimate
+                             << " nodes of " << sample.reach << " it can reach" << LL_ENDL;
+        }
+    }
+
     // The counts a frame slot's last sessions wrote: how many nodes they
     // wanted. Only once the slot is recorded again (its fence was waited for).
     void oit_harvest(OITReadback& rb)
@@ -559,6 +618,7 @@ namespace
                 ++sOIT.overflows;           // fragments were summed into the rest, or lost
                 oit_want_rest(rb.pixels[i], count);
             }
+            oit_auto_sample(rb.kind[i], count, capacity, rb.words[i * OIT_READBACK_WORDS + OIT_PROBE_WORD], rb.pixels[i]);
         }
         rb.sessions = 0;
         sOIT.peak = llmax(sOIT.peak, need);
@@ -568,6 +628,24 @@ namespace
         {
             const U64 most = llmin((U64)sOIT.width * sOIT.height * sOITGrowLayers, (U64)sOIT.max_nodes);
             sOIT.wanted = llmax(sOIT.wanted, (U32)llmin((U64)need + need / 2, most));
+        }
+    }
+
+    // The read-back slot of the frame being recorded.
+    U32 oit_frame_slot(const LLVKMirror& mirror)
+    {
+        return mirror.getSlot() % LLVKMirror::FRAMES_IN_FLIGHT;
+    }
+
+    // The slot's last frame is done and not yet read: read it (oit_begin, and auto OIT's question before it,
+    // oit_auto_hybrid). Once a frame: the first call after the slot comes round reads it and clears
+    // frame_begin, the first session's begin sets it again, and later calls in the frame find it equal.
+    void oit_harvest_due(OITReadback& rb, const LLVKMirror& mirror)
+    {
+        if (rb.frame_begin != mirror.frameBegins())
+        {
+            oit_harvest(rb);
+            rb.frame_begin = 0;
         }
     }
 
@@ -970,6 +1048,7 @@ namespace
             ++sOIT.dropped;
         }
         sOIT.hybrid = sOIT.world = sOIT.classic_world = false;
+        sOIT.kind = OITAutoKind::None;
         if (!LLRHI::sOIT || !LLRHI::sOITSources || !mirror.isRecording() || !oit_init())
         {
             return false;
@@ -982,13 +1061,9 @@ namespace
             return false;
         }
         Texture& color = *target.colors[0];
-        const U32 slot = mirror.getSlot() % LLVKMirror::FRAMES_IN_FLIGHT;
+        const U32 slot = oit_frame_slot(mirror);
         OITReadback& rb = sOIT.readback[slot];
-        if (rb.frame_begin != mirror.frameBegins())
-        {
-            oit_harvest(rb);    // the slot's last frame is done
-            rb.frame_begin = 0;
-        }
+        oit_harvest_due(rb, mirror);    // the slot's last frame is done
         if (rb.sessions >= OIT_SESSIONS_PER_FRAME || !oit_resources(target.target.width, target.target.height, color.format.format))
         {
             ++sOIT.refused;
@@ -1004,7 +1079,14 @@ namespace
         }
         const OITImage& rest = sOIT.rest.image ? sOIT.rest : sOIT.dummy_rest;
         // The bounds start empty (min past max).
-        const U32 flags = (sOIT.rest.image ? OIT_FLAG_REST : 0u) | (hybrid ? OIT_FLAG_FRONT : 0u);
+        // research/418: what the session's count says to auto OIT. A full session of auto is a sample of what full
+        // needs; a hybrid one auto chose (and not the user's, sOITHybrid) counts the world's alpha too (the probe).
+        // A snapshot's full OIT has sOITAuto off, so it is no sample.
+        const OITAutoKind kind = !LLRHI::sOITAuto ? OITAutoKind::None :
+                                 !hybrid ? OITAutoKind::Full :
+                                 sOIT.auto_state.hybrid && !LLRHI::sOITHybrid ? OITAutoKind::Probe : OITAutoKind::None;
+        const U32 flags = (sOIT.rest.image ? OIT_FLAG_REST : 0u) | (hybrid ? OIT_FLAG_FRONT : 0u) |
+                          (kind == OITAutoKind::Probe ? OIT_FLAG_PROBE : 0u);
         const U32 header[OIT_HEADER_WORDS] = { 0, sOIT.capacity, flags, 0, U32_MAX, U32_MAX, 0, 0 };
         memcpy(header_data, header, sizeof(header));
 
@@ -1108,10 +1190,12 @@ namespace
         rb.copied[entry] = false;       // until its resolve copies the count
         rb.avatar_copied[entry] = false;
         rb.avatar_draws[entry] = 0;
+        rb.kind[entry] = kind;
         rb.pixels[entry] = oit_target_pixels();   // what an overflow of this session asks the rest image for (oit_harvest)
         rb.frame_begin = mirror.frameBegins();
         sOIT.active = true;
         sOIT.hybrid = hybrid;
+        sOIT.kind = kind;
         if (sOIT.logged_hybrid != (hybrid ? 1 : 0))
         {
             sOIT.logged_hybrid = hybrid ? 1 : 0;
@@ -1148,7 +1232,9 @@ namespace
     // makes it likelier: an avatar whose alpha is 0 everywhere makes no node,
     // and its alpha showing later (llSetAlpha) adds no draw). The resolve
     // still runs when there were avatar draws (its bounds pass finds the
-    // nodes, if any).
+    // nodes, if any). Neither rule is used in a probing session (auto OIT's
+    // hybrid, research/418): it counts the world's alpha, avatar alpha on
+    // screen or not, so its world draws are never classic.
     void oit_world()
     {
         std::lock_guard<LLVKTrackerMutex> lock(sLock);
@@ -1158,12 +1244,16 @@ namespace
         }
         sOIT.world = true;
         LLVKMirror& mirror = LLVKMirror::instance();
-        if (!sOIT.node_draws || !mirror.isRecording())
+        // research/418: a probing session (auto OIT's hybrid) never takes the shortcut: its world draws are what
+        // it counts, avatar alpha on screen or not.
+        const bool probing = sOIT.kind == OITAutoKind::Probe;
+        if (!mirror.isRecording() || (!sOIT.node_draws && !probing))
         {
             sOIT.classic_world = true;
             ++sOIT.avatarless;
             return;
         }
+        sOIT.avatarless += sOIT.node_draws ? 0 : 1;     // probing, with no avatar alpha
         VkCommandBuffer cmd = mirror.transferCommands();
         VkMemoryBarrier2 written = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
         written.srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
@@ -1186,7 +1276,7 @@ namespace
         read.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
         dependency.pMemoryBarriers = &read;
         vkCmdPipelineBarrier2(cmd, &dependency);
-        if (sOIT.empty_streak >= OIT_EMPTY_STREAK && sOIT.node_draws <= sOIT.empty_draws)
+        if (!probing && sOIT.empty_streak >= OIT_EMPTY_STREAK && sOIT.node_draws <= sOIT.empty_draws)
         {
             sOIT.classic_world = true;
             ++sOIT.avatarless;
@@ -1369,6 +1459,16 @@ namespace
         pass_invalidate();
     }
 
+    // The snapshot's hybrid flag ends when no check has come for OIT_AUTO_SNAPSHOT_SECONDS (the snapshot is over and
+    // nobody said so). The caller holds sLock.
+    void oit_snapshot_flag_expire()
+    {
+        if (sOIT.snapshot_hybrid && oit_auto_now() > sOIT.snapshot_hybrid_until)
+        {
+            sOIT.snapshot_hybrid = false;
+        }
+    }
+
     // LLRHI::sOITSnapshotCheck (research/41): after a snapshot's render (the
     // frame goes on unpresented), submit what is recorded, wait for it and
     // read the counts of its sessions now instead of when the slot comes round.
@@ -1381,11 +1481,19 @@ namespace
     {
         std::lock_guard<LLVKTrackerMutex> lock(sLock);
         LLVKMirror& mirror = LLVKMirror::instance();
+        // research/418 F4: a snapshot render is no sample of the judgement: the gap it lies in is not counted. The
+        // hybrid flag of the snapshot (if F4 set it) stays for the rest of the snapshot, so its tiles are alike.
+        sOIT.auto_state.light_last = -1.0;
+        oit_snapshot_flag_expire();
+        if (sOIT.snapshot_hybrid)
+        {
+            sOIT.snapshot_hybrid_until = oit_auto_now() + OIT_AUTO_SNAPSHOT_SECONDS;
+        }
         if (!sOIT.ready || sOIT.active || !mirror.isRecording())
         {
             return false;
         }
-        OITReadback& rb = sOIT.readback[mirror.getSlot() % LLVKMirror::FRAMES_IN_FLIGHT];
+        OITReadback& rb = sOIT.readback[oit_frame_slot(mirror)];
         if (rb.frame_begin != mirror.frameBegins() || !rb.sessions)
         {
             return false;   // no session in this frame
@@ -1451,7 +1559,50 @@ namespace
             oit_resources(sOIT.width, sOIT.height, sOIT.copy.format);
             return sOIT.rest.image != VK_NULL_HANDLE;
         }
+        // research/418 F4: auto OIT in full, and the snapshot ran out at the largest size with the rest image too:
+        // it is drawn again in hybrid (a snapshot's full OIT has sOITAuto off, so this is the other snapshots).
+        // For this snapshot only (snapshot_hybrid, which oit_auto_hybrid gives; the auto state, which the frames'
+        // samples decide, is not touched): the flag is set once, stays for the snapshot's other tiles, and ends with
+        // the snapshot (oit_auto_snapshot_end, or OIT_AUTO_SNAPSHOT_SECONDS after the last check).
+        if (LLRHI::sOITAuto && !sOIT.auto_state.hybrid && !sOIT.snapshot_hybrid)
+        {
+            sOIT.snapshot_hybrid = true;
+            sOIT.snapshot_hybrid_until = oit_auto_now() + OIT_AUTO_SNAPSHOT_SECONDS;
+            LL_INFOS("VKGL") << "OIT auto: the snapshot needed " << need << " nodes, more than it can hold: rendering it again in hybrid" << LL_ENDL;
+            return true;
+        }
         return false;
+    }
+
+    // LLRHI::sOITAutoHybrid (research/418): whether the next session of auto OIT is hybrid. The alpha pool asks
+    // before sOITBegin, so the node counts that came back (the slot's last frame, as oit_begin reads them) have
+    // moved the judgement by the time the session's mode is chosen. Reads nothing when not recording. A snapshot's
+    // hybrid redraw (F4) is hybrid too, whatever the judgement says.
+    bool oit_auto_hybrid()
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(sLock);
+        LLVKMirror& mirror = LLVKMirror::instance();
+        if (mirror.isRecording())
+        {
+            oit_harvest_due(sOIT.readback[oit_frame_slot(mirror)], mirror);
+        }
+        oit_snapshot_flag_expire();
+        return sOIT.auto_state.hybrid || sOIT.snapshot_hybrid;
+    }
+
+    // LLRHI::sOITAutoSnapshotEnd: a snapshot ended (LLSnapshotFullOIT's destructor): its hybrid flag (F4) goes.
+    void oit_auto_snapshot_end()
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(sLock);
+        sOIT.snapshot_hybrid = false;
+    }
+
+    // LLRHI::sOITAutoReset: auto OIT was switched on or off (setOITMode): full, nothing remembered.
+    void oit_auto_reset_state()
+    {
+        std::lock_guard<LLVKTrackerMutex> lock(sLock);
+        oit_auto_reset(sOIT.auto_state);
+        sOIT.snapshot_hybrid = false;
     }
     // The program's OIT variant: made on its first draw in a session (a
     // compile, then the SPIR-V cache). Null: it has none and draws as before.
@@ -1602,7 +1753,13 @@ namespace
             << ", skip alpha " << oit_skip_text()
             << ", resolves direct " << sOIT.direct_resolves / frames << " by copy (blend " << sOIT.copy_complex / frames << ", format " << sOIT.copy_format / frames
             << ", pipeline " << sOIT.copy_pipeline / frames << ", off " << sOIT.copy_off / frames << ")"
-            << ", variants " << sOIT.variants << " (none " << sOIT.variants_failed << ")";
+            << ", variants " << sOIT.variants << " (none " << sOIT.variants_failed << ")"
+            << ", auto " << (!LLRHI::sOITAuto ? "off" : sOIT.auto_state.hybrid ? "hybrid" : "full") << " (falls " << sOIT.auto_state.falls
+            << ", returns " << sOIT.auto_state.returns << ", estimate " << sOIT.auto_state.last_estimate << " of reach "
+            << sOIT.auto_state.last_reach << ", return line "
+            << (sOIT.auto_state.hybrid ? std::to_string(sOIT.auto_state.last_limit * OIT_AUTO_RETURN_PERCENT / 100) : std::string("-"))
+            << ", hold " << sOIT.auto_state.hold << " s)";
+        sOIT.auto_state.falls = sOIT.auto_state.returns = 0;
         sOIT.sessions = sOIT.refused = sOIT.dropped = sOIT.draws = sOIT.classic_draws = 0;
         sOIT.hybrid_sessions = sOIT.avatarless = sOIT.split_draws = sOIT.set_binds = 0;
         sOIT.peak = sOIT.overflows = sOIT.grows = 0;

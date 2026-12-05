@@ -31,6 +31,17 @@
 // the stencil.
 namespace LLVKWetLook
 {
+    // GLSL: the snow's noise (WORLD_PERIOD, hash, wrapCell, the snow noise's constants, gradientAt,
+    // gradientNoise, snowOctave, snowNoise(world)), written once: the wet look paints the snow with it and
+    // plus/snow's ring pass (llvksnow.cpp) shapes the snow's heights by it. Needs `#version 450` before it.
+    extern const char* const SNOW_NOISE_GLSL;
+
+    // GLSL: the snow's look (research/403 section 4.5): its PBR material (SNOW_ALBEDO, SNOW_ROUGHNESS), the
+    // faces it settles on (SNOW_FLAT_LOW, SNOW_FLAT_HIGH), and the G-buffer's normal encoding
+    // (encodeNormal). (The glints are not here: the wet look's compute pass works them out, research/420.) The wet look's paint and the
+    // snow's mesh (llvksnow.cpp) both use it, so the two look the same. After SNOW_NOISE_GLSL.
+    extern const char* const SNOW_LOOK_GLSL;
+
     // Installs LLRHI::sWetLookCompute and sWetLookWriteBack (unless
     // LLRHI_WET_LOOK=0). The pipelines are made at the first pass.
     void install();

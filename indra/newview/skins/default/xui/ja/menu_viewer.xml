@@ -244,7 +244,6 @@
 			<menu_item_call name="Upload Material" label="マテリアル…"/>
 			<menu_item_call name="Bulk Upload Files" label="複数のファイル…"/>
 			<menu_item_call name="Bulk Upload Folder" label="フォルダ…"/>
-			<menu_item_call label="一括…" name="Bulk Upload"/>
 		</menu>
 		<menu_item_separator/>
 		<menu_item_call label="取り消し" name="Undo"/>

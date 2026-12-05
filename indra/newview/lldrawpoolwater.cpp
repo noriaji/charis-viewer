@@ -49,8 +49,9 @@
 #include "llsettingssky.h"
 #include "llsettingswater.h"
 // <plus>
-#include "plus/ocean/ocean.h"
 #include "plus/freeze/freeze.h"
+#include "plus/sea/sea.h" // research/402
+#include "plus/physlight/physlight.h"
 #include "llworldpassstate.h" // research/204: the pass state
 // research/204 10 (vk-s4c2): the world pools' records. pushWaterPlanes leaves out what the
 // scene drew only inside renderPostDeferred's draw (the exclusion mask draws the planes too).
@@ -199,8 +200,9 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
     LLTexUnit::eTextureFilterOptions filter_mode = has_normal_mips ? LLTexUnit::TFO_ANISOTROPIC : LLTexUnit::TFO_POINT;
 
     LLColor4      specular(sun_up ? psky->getSunlightColor() : psky->getMoonlightColor());
-    // <plus> world freeze (plus/freeze): the waves' clock stops with the world
-    F32           phase_time = (F32) plus::freeze::worldSeconds() * 0.5f;
+    // <plus> world freeze (plus/freeze): the waves' clock stops with the world; plus/sea (research/402): and holds
+    // still while a snapshot is drawn (the tiles of a high resolution snapshot see one sea)
+    F32           phase_time = (F32) plus::sea::clockSeconds() * 0.5f;
     // </plus>
     LLGLSLShader *shader     = nullptr;
 
@@ -294,6 +296,7 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
     static LLCachedControl<F32> exposure(gSavedSettings, "RenderExposure", 1.f);
 
     F32 e = llclamp(exposure(), 0.5f, 4.f);
+    e *= (F32)plus::physlight::exposureRatio(); // <plus> physlight (research/416): the tone mapping's ratio, as in LLPipeline::tonemap </plus>
 
     static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
 
@@ -323,11 +326,12 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
         shader->uniform1f(LLShaderMgr::WATER_REFSCALE, pwater->getScaleAbove());
     }
 
-    // <plus> ocean (plus/ocean): the shore field and the clock for the foam and the incoming waves
-    // on the sea (the <plus> parts of waterF.glsl). Not for the shader of the camera under water.
+    // <plus> sea (plus/sea, research/402): the ocean swell's tiles and uniforms (the <plus> parts of
+    // waterV.glsl and waterF.glsl). Not for the shader of the camera under water.
+    plus::sea::Units sea_units;
     if (!underwater)
     {
-        plus::ocean::bind(shader);
+        sea_units = plus::sea::bind(shader, pwater->getWave1Dir());
     }
     // </plus>
 
@@ -343,6 +347,7 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
         state.sampler(tex_a && tex_b && tex_a != tex_b ? world_pass_channel(*shader, LLViewerShaderMgr::BUMP_MAP2) : -1);
         state.sampler(world_pass_channel(*shader, LLShaderMgr::WATER_EXCLUSIONTEX));
         state.sampler(world_pass_channel(*shader, LLShaderMgr::WATER_SCREENTEX));
+        state.sampler(sea_units.swell0).sampler(sea_units.swell1); // research/402: -1 when not bound
         pass_state.declare(state);
     }
     pass_state.check((U32)mDrawFace.size());
@@ -366,6 +371,7 @@ void LLDrawPoolWater::renderPostDeferred(S32 pass)
 
     // clean up
     gPipeline.unbindDeferredShader(*shader);
+    plus::sea::unbind(sea_units); // <plus> research/402 </plus>
 
     gGL.setColorMask(true, false);
 }

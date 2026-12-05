@@ -31,10 +31,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <sstream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -55,7 +57,34 @@ public:
     void shutdown();
     bool isReady() const { return mDevice != VK_NULL_HANDLE; }
 
+    // research/414 V1 and V2 (startup): two reads that need no window and no setting, done on threads of their
+    // own while the start-up goes on, and collected by init() (the window's device). Main thread only; each
+    // starts at most once per process. The threads are joined by init() and createPipelineCache() when they
+    // use the result, and by joinEarlyThreads() at every exit of LLAppViewer::init (EarlyThreadsGuard), so none
+    // is left running when the process ends. Off (not started): init() does the same work itself, as before.
+    //
+    // V1: vkCreateInstance (vulkan-1.dll, the driver DLLs, the layers) with `validation` as attach_window's
+    // init(validation) would ask for it; init() makes the instance again when the early one could not be made or was made for another value.
+    void startEarlyInstance(bool validation);
+    // V2: the pipeline cache file's size check, read and header and hash checks (not the GPU check: that
+    // needs the physical device, createPipelineCache). The path is made here, on the calling thread.
+    // Nothing is started when the cache is off (LLRHI_PIPELINE_CACHE=0) or has no folder.
+    void startCacheReadAhead();
+    // Waits for both threads (their results stay for init() and createPipelineCache()). No-op when none runs.
+    void joinEarlyThreads();
+    // Joins the early threads when it goes out of scope: one in LLAppViewer::init covers every way out of it.
+    class EarlyThreadsGuard
+    {
+    public:
+        EarlyThreadsGuard() = default;
+        EarlyThreadsGuard(const EarlyThreadsGuard&) = delete;
+        EarlyThreadsGuard& operator=(const EarlyThreadsGuard&) = delete;
+        ~EarlyThreadsGuard() { LLVKDevice::instance().joinEarlyThreads(); }
+    };
+
     VkInstance getInstance() const { return mInstance; }
+    // The swapchain can say "no driver exclusive full screen" (VK_EXT_full_screen_exclusive).
+    bool hasFullScreenExclusiveControl() const { return mFullScreenExclusiveExt; }
     VkPhysicalDevice getPhysicalDevice() const { return mPhysicalDevice; }
     VkDevice getDevice() const { return mDevice; }
     VkQueue getGraphicsQueue() const { return mGraphicsQueue; }
@@ -63,6 +92,10 @@ public:
     VmaAllocator getAllocator() const { return mAllocator; }
     const std::string& getDeviceName() const { return mDeviceName; }
     const VkPhysicalDeviceLimits& getLimits() const { return mLimits; }
+    // bench-skip (research/413 A): the chosen GPU's identity (vendorID, deviceID, driverVersion, apiVersion,
+    // pipelineCacheUUID), for plus/vkcheck's key of the GPU benchmark's saved result. All 0 before init() or
+    // when no GPU was chosen.
+    const VkPhysicalDeviceProperties& getProperties() const { return mProperties; }
     // After a failed init(): why this PC cannot run the Vulkan renderer, one
     // reason per line (no Vulkan driver, the GPU's Vulkan version, the missing
     // features). Empty after a successful init (research/82).
@@ -173,6 +206,14 @@ public:
     // Several batches in one submission (fence signalled once all are done).
     VkResult submit(const VkSubmitInfo* infos, U32 count, VkFence fence);
     VkResult present(const VkPresentInfoKHR& info);
+    // research/425 (fast exit): from here present() calls nothing in the driver and returns VK_SUCCESS. Any
+    // thread; never reopened (the exit has no way back). A present that is already inside the driver is not
+    // stopped: the caller waits for it with a limit (LLVKMirror::quiesceForExit).
+    void closePresentsForExit() { mPresentsClosed.store(true); }
+    bool presentsClosed() const { return mPresentsClosed.load(); }
+    // waitIdle on a helper thread, with a limit: false when the device did not come idle in time (a driver that does
+    // not return; the helper is left behind and the caller goes on to end the process). Fast exit only.
+    bool waitIdleForExit(U32 timeout_ms);
     // vkDeviceWaitIdle with the queues held (it must not run while another
     // thread submits or presents).
     void waitIdle();
@@ -380,8 +421,20 @@ public:
 
 private:
     LLVKDevice() = default;
+    // The members the early threads write (the results below) are destroyed before the jobs' own destructors run, so
+    // the threads are joined first (research/414). Normally nothing is running by now (init() and the guard joined them);
+    // it matters for an exit() in the middle of the start. A crash runs no static destruction.
+    ~LLVKDevice() { joinEarlyThreads(); }
 
-    bool createInstance(bool validation);
+    // `unsupported`: the reasons it fails for, one per line (not mUnsupported: the early thread calls this
+    // while the main thread clears and fills mUnsupported).
+    bool createInstance(bool validation, std::string& unsupported);
+    // init()'s instance: the early thread's (joined here) when it made one for `validation`, else made now (the
+    // early thread's failure, exception or other validation choice: the early instance is dropped and made again here,
+    // so a failure counted is always the main thread's). `step`: what init()'s start trace calls this step.
+    bool acquireInstance(bool validation, const char*& step);
+    // The messengers and the instance (shutdown, and acquireInstance when the early one is not the one asked for).
+    void destroyInstance();
     bool pickPhysicalDevice();
     bool createDevice();
     bool createAllocator();
@@ -417,6 +470,9 @@ private:
     // sharing the PC's memory only; 0 otherwise). Any thread.
     U32 spentDeviceLocalTypes(U64 bytes);
     void createPipelineCache();
+    // createPipelineCache: the file's front half (the read-ahead's, joined here, or read now). `path` is the
+    // cache file; data and hash as read_pipeline_cache_file (llvkdevice.cpp) gives them.
+    bool readPipelineCacheFile(const std::string& path, std::string& data, U64& hash);
     // False when a background save still reads the cache after 10 s: the
     // cache is then left alone, and so must the device be (shutdown).
     bool destroyPipelineCache();
@@ -425,6 +481,50 @@ private:
     // The save at shutdown, with mPipelineCacheSaving taken.
     void saveClaimedPipelineCache();
     bool readPipelineCacheData(std::vector<U8>& data);
+
+    // research/414: a job started once at startup on a thread of its own, collected by the main thread.
+    // Idle -> Running (start) -> Joined (join: the thread has ended, its results can be read) -> Taken (the
+    // results were used). start() takes no job twice, and a body that throws is caught (failure()). All of it
+    // is for the main thread; the body's own members are written by the thread and read after join() only.
+    // Destroyed while running: joins (a backstop; LLVKDevice's own destructor joins before its result members go).
+    class EarlyJob
+    {
+    public:
+        enum class State { Idle, Running, Joined, Taken };
+        EarlyJob() = default;
+        EarlyJob(const EarlyJob&) = delete;
+        EarlyJob& operator=(const EarlyJob&) = delete;
+        ~EarlyJob() { join(); }
+        // False (nothing started) unless Idle.
+        bool start(const char* name, std::function<void()> body);
+        bool idle() const { return mState == State::Idle; }
+        // Running -> Joined; otherwise nothing.
+        void join();
+        // A result waiting to be used: Running (join first) or Joined.
+        bool pending() const { return mState == State::Running || mState == State::Joined; }
+        // Waits if it runs, then the results are taken (Taken): the milliseconds this call waited.
+        F64 collect();
+        // What the body threw (empty: nothing). Valid after join().
+        const std::string& failure() const { return mFailure; }
+
+    private:
+        std::thread mThread;
+        State mState = State::Idle;
+        std::string mFailure;
+    };
+    // V1 (startEarlyInstance): mEarlyInstance's body fills these; acquireInstance reads them after join().
+    EarlyJob mEarlyInstance;
+    bool mEarlyValidation = false;          // what the instance was made for
+    bool mEarlyInstanceOk = false;
+    std::string mEarlyUnsupported;          // createInstance's reasons
+    F64 mEarlyInstanceMs = 0.0;             // the thread's own time
+    // V2 (startCacheReadAhead): mCacheReadAhead's body fills these; readPipelineCacheFile reads them after join().
+    EarlyJob mCacheReadAhead;
+    std::string mCacheAheadPath;
+    std::string mCacheAheadData;
+    U64 mCacheAheadHash = 0;
+    bool mCacheAheadOk = false;
+    F64 mCacheAheadMs = 0.0;
 
     VkInstance mInstance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT mMessenger = VK_NULL_HANDLE;
@@ -436,6 +536,7 @@ private:
     VmaAllocator mAllocator = nullptr;
     std::string mDeviceName;
     VkPhysicalDeviceLimits mLimits = {};
+    VkPhysicalDeviceProperties mProperties = {};    // getProperties()
     std::string mUnsupported;       // getUnsupportedReport()
     void addUnsupported(const std::string& reason);
     bool mLacksRequiredFeatures = false;    // lacksRequiredFeatures()
@@ -476,6 +577,8 @@ private:
     bool mAddressLog = false;
     bool mAddressMessenger = false;     // the instance has the address binding messenger (research/109)
     bool mMemoryBudget = false;     // VK_EXT_memory_budget enabled
+    bool mSurfaceCaps2 = false;     // VK_KHR_get_surface_capabilities2 enabled on the instance
+    bool mFullScreenExclusiveExt = false;   // VK_EXT_full_screen_exclusive enabled on the device
     std::atomic<U64> mImageBytes{ 0 };  // createImage's images, less forgetImage's (research/78)
     std::atomic<U64> mSharedBudget{ 0 };    // setSharedMemoryBudget; 0: a discrete GPU (igpu-safe)
     std::atomic<U64> mVramCap{ 0 };         // setVramCap (research/371); 0: none
@@ -518,6 +621,7 @@ private:
     std::string describeFromHistory(U64 handle);
     std::atomic<U32> mValidationErrors{ 0 };
     std::mutex mQueueMutex;
+    std::atomic<bool> mPresentsClosed{ false };     // research/425: closePresentsForExit
     VkPipelineCache mPipelineCache = VK_NULL_HANDLE;
     std::string mPipelineCachePath;
     std::atomic<bool> mPipelineCacheDirty{ false };

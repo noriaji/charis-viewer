@@ -43,6 +43,7 @@
 #include "llinventorybridge.h"
 #include "llinventoryfunctions.h"
 #include "llinventorymodelbackgroundfetch.h"
+#include "plus/loginfast/loginfast.h" // <plus> login inventory marks (research/410) </plus>
 #include "llinventoryobserver.h"
 #include "llinventorypanel.h"
 #include "llfloaterpreviewtrash.h"
@@ -806,6 +807,7 @@ void LLInventoryModel::consolidateForType(const LLUUID& main_id, LLFolderType::E
 
 void LLInventoryModel::ensureCategoryForTypeExists(LLFolderType::EType preferred_type)
 {
+    plus::loginfast::systemFolderAsked((S32)preferred_type); // <plus> login inventory guard: counted by type only inside SystemFoldersScope (research/410 B7) </plus>
     LLUUID rv = LLUUID::null;
     LLUUID root_id = gInventory.getRootFolderID();
     if (LLFolderType::FT_ROOT_INVENTORY == preferred_type)
@@ -852,20 +854,21 @@ void LLInventoryModel::ensureCategoryForTypeExists(LLFolderType::EType preferred
                     {
                         LL_WARNS("Inventory") << "Created category: " << new_cat_id
                             << " for type: " << preferred_type << LL_ENDL;
-                        sPendingSystemFolders--;
+                        sPendingSystemFolders -= plus::loginfast::systemFolderDone((S32)preferred_type); // <plus> login inventory guard: only a folder the login asked for counts (research/410 B7) </plus>
                     }
             }
             );
         }
         else
         {
+            plus::loginfast::markInvCreateWhileUnusable((S32)preferred_type, true); // <plus> login inventory marks (research/410 A) </plus>
             LL_WARNS("Inventory") << "Can't create requested folder, type " << preferred_type
                 << " because inventory is not usable" << LL_ENDL;
         }
     }
     else
     {
-        sPendingSystemFolders--;
+        sPendingSystemFolders -= plus::loginfast::systemFolderDone((S32)preferred_type); // <plus> login inventory guard: only a folder the login asked for counts (research/410 B7) </plus>
     }
 }
 
@@ -989,6 +992,7 @@ void LLInventoryModel::createNewCategory(const LLUUID& parent_id,
     LL_DEBUGS(LOG_INV) << "Create '" << pname << "' in '" << make_inventory_path(parent_id) << "'" << LL_ENDL;
     if (!isInventoryUsable())
     {
+        plus::loginfast::markInvCreateWhileUnusable((S32)preferred_type, false); // <plus> login inventory marks (research/410 A) </plus>
         LL_WARNS(LOG_INV) << "Inventory is not usable; can't create requested category of type "
                           << preferred_type << LL_ENDL;
         if (callback)
@@ -2194,6 +2198,15 @@ void LLInventoryModel::idleNotifyObservers()
 // Call this method when it's time to update everyone on a new state.
 void LLInventoryModel::notifyObservers()
 {
+    // <plus> login inventory guard (research/410 B1): until the login's first change notification (the one in
+    // STATE_INVENTORY_CALLBACKS, which sends everything), the observers are not told; the masks and ids stay.
+    // An early notification showed them an inventory that was not ready (the friend folders' sync ran before
+    // the inventory was usable). Not while the guard is off, and never after the login.
+    if (!plus::loginfast::invNotifyDone())
+    {
+        return;
+    }
+    // </plus>
     if (mIsNotifyObservers)
     {
         // Within notifyObservers, something called notifyObservers
@@ -3656,6 +3669,7 @@ void LLInventoryModel::createCommonSystemCategories()
     //amount of System Folder we should wait for
     sPendingSystemFolders = 9;
 
+    plus::loginfast::SystemFoldersScope system_folders(sPendingSystemFolders); // <plus> login inventory guard: the nine below are the ones counted by type (research/410 B7) </plus>
     gInventory.ensureCategoryForTypeExists(LLFolderType::FT_TRASH);
     gInventory.ensureCategoryForTypeExists(LLFolderType::FT_FAVORITE);
     gInventory.ensureCategoryForTypeExists(LLFolderType::FT_CALLINGCARD);

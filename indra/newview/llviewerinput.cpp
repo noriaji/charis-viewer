@@ -54,6 +54,7 @@
 #include "plus/camerapath/camerapath.h"
 #include "plus/flycamsens/flycamsens.h"
 #include "plus/flycammouse/flycammouse.h"
+#include "plus/windowmode/windowmode.h"
 // </plus>
 #include "llviewercamera.h"
 
@@ -1117,6 +1118,9 @@ REGISTER_KEYBOARD_ACTION("roll_reset", [](const LLKeyPressState& s) { return plu
 REGISTER_KEYBOARD_ACTION("photo_guide_toggle", [](const LLKeyPressState& s) { return plus::photomode::keyGuideToggle(s.mState); });
 REGISTER_KEYBOARD_ACTION("photo_guide_next", [](const LLKeyPressState& s) { return plus::photomode::keyGuideNext(s.mState); });
 REGISTER_KEYBOARD_GLOBAL_ACTION("photo_screen_toggle", [](const LLKeyPressState& s) { return plus::photomode::keyPhotoScreenToggle(s.mState); });
+// </plus>
+// <plus> borderless fullscreen in and out (Alt+Enter, a global key; plus/windowmode)
+REGISTER_KEYBOARD_GLOBAL_ACTION("window_borderless_toggle", [](const LLKeyPressState& s) { return plus::windowmode::keyToggleBorderless(s.mState); });
 // </plus>
 // <plus> camera path: add a point at the camera, play / stop (plus/camerapath); default keys in key_bindings.xml
 REGISTER_KEYBOARD_ACTION("camera_path_add", [](const LLKeyPressState& s) { return plus::camerapath::keyAddPoint(s.mState); });
@@ -2465,6 +2469,24 @@ bool LLViewerInput::isKeyBound(const S32 mode, const KEY key, const MASK mask) c
     for (const LLKeyboardBinding& binding : mKeyBindings[mode])
     {
         if (binding.mKey == key && (binding.mMask & mask) == binding.mMask)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+// </plus>
+
+// <plus> plus/windowmode: is there a global binding of the command on this key with exactly these modifiers (Ctrl, Alt,
+// Shift) in the mode now? All of them are looked at: a command can have several (the key settings allow it), and the
+// official matching calls the first whose modifiers the held ones include, not the exact one
+bool LLViewerInput::hasGlobalKeyBinding(const KEY key, const MASK modifiers, const char* function_name) const
+{
+    constexpr MASK MODIFIER_MASK = MASK_CONTROL | MASK_ALT | MASK_SHIFT;
+    for (const LLKeyboardBinding& binding : mGlobalKeyBindings[getMode()])
+    {
+        if (binding.mKey == key && (binding.mMask & MODIFIER_MASK) == (modifiers & MODIFIER_MASK)
+            && binding.mFunctionName == function_name)
         {
             return true;
         }

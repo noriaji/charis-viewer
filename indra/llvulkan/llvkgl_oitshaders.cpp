@@ -55,7 +55,7 @@ layout(constant_id = 203) const float llrhi_oit_skip_below = -1.0;
 // SPIR-V, so it is switched by the source, not by a specialization constant).
 // Where it is 0 the fragment writes no key (0).
 layout(set = 2, binding = 0, r32ui) uniform uimage2D llrhi_oit_heads;
-layout(std430, set = 2, binding = 1) buffer llrhi_oit_nodes { uint count; uint capacity; uint flags; uint pad; uvec4 bounds; uint words[]; } llrhi_oit;
+layout(std430, set = 2, binding = 1) buffer llrhi_oit_nodes { uint count; uint capacity; uint flags; uint probe; uvec4 bounds; uint words[]; } llrhi_oit;
 layout(set = 2, binding = 2, r32ui) uniform uimage2DArray llrhi_oit_rest;
 void main()
 {
@@ -67,6 +67,14 @@ void main()
     llrhi_oit_main();
     if (llrhi_oit_classic)
     {
+        // research/418: auto OIT's hybrid session (flags bit 2) counts what full OIT would have asked of the
+        // lists here: one pixel in 8 by 8, and only where a node would be made (the gate below). The estimate
+        // is count + 64 * probe. The pixel test comes first, so the buffer is read at 1 fragment in 64 only.
+        if ((llrhi_oit_p.x & 7) == 0 && (llrhi_oit_p.y & 7) == 0 && (llrhi_oit.flags & 4u) != 0u &&
+            !(llrhi_oit_skip_below >= 0.0 && !(frag_color.a > llrhi_oit_skip_below)))
+        {
+            atomicAdd(llrhi_oit.probe, 1u);
+        }
         return;     // frag_color goes through the draw's own blend state
     }
     vec4 llrhi_oit_c = frag_color;
@@ -150,7 +158,7 @@ void main()
     const char* const OIT_RESOLVE_VERTEX = R"GLSL(#version 450
 // A strip over the pixels the bounds pass found with a list (the node
 // buffer's bounds: min x, min y, max x, max y); none: all four on one point.
-layout(std430, set = 0, binding = 1) readonly buffer Nodes { uint count; uint capacity; uint flags; uint pad; uvec4 bounds; uint words[]; } nodes;
+layout(std430, set = 0, binding = 1) readonly buffer Nodes { uint count; uint capacity; uint flags; uint probe; uvec4 bounds; uint words[]; } nodes;
 layout(push_constant) uniform Resolve
 {
     uint clamp_colors;
@@ -182,7 +190,7 @@ void main()
     const char* const OIT_BOUNDS_COMPUTE = R"GLSL(
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(set = 0, binding = 0, r32ui) uniform readonly uimage2D heads;
-layout(std430, set = 0, binding = 1) buffer Nodes { uint count; uint capacity; uint flags; uint pad; uvec4 bounds; uint words[]; } nodes;
+layout(std430, set = 0, binding = 1) buffer Nodes { uint count; uint capacity; uint flags; uint probe; uvec4 bounds; uint words[]; } nodes;
 #ifdef COPY
 layout(set = 0, binding = 4) uniform sampler2D target;
 layout(set = 0, binding = 5, COPY) uniform writeonly image2D copy;
@@ -223,7 +231,7 @@ void main()
 
     const char* const OIT_RESOLVE_FRAGMENT = R"GLSL(#version 450
 layout(set = 0, binding = 0, r32ui) uniform readonly uimage2D heads;
-layout(std430, set = 0, binding = 1) readonly buffer Nodes { uint count; uint capacity; uint flags; uint pad; uvec4 bounds; uint words[]; } nodes;
+layout(std430, set = 0, binding = 1) readonly buffer Nodes { uint count; uint capacity; uint flags; uint probe; uvec4 bounds; uint words[]; } nodes;
 layout(set = 0, binding = 2, r32ui) uniform readonly uimage2DArray rest;     // layers 0-5 the rest, 6-11 the front
 #ifndef BLEND
 layout(set = 0, binding = 3) uniform sampler2D background;

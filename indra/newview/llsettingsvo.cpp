@@ -69,6 +69,11 @@
 // <plus> plus/avatarrefl (water mirror): the clip at the water in applySpecial()
 #include "plus/avatarrefl/watermirror.h"
 // </plus>
+// <plus> plus/lightning (research/401): the flash's light in the ambient
+#include "plus/lightning/lightning.h"
+bool plusUseHdriSky();  // lldrawpoolwlsky.cpp
+// </plus>
+#include "plus/physlight/physlight.h" // <plus> physlight (research/416) </plus>
 
 #undef  VERIFY_LEGACY_CONVERSION
 
@@ -783,6 +788,7 @@ void LLSettingsVOSky::applySpecial(void *ptarget, bool force)
     LLSettingsSky::ptr_t psky = LLEnvironment::instance().getCurrentSky();
 
     // TODO -- make these getters return vec3s
+    // <plus> physlight (research/416 s29): the colours stay the classic sRGB ones; the factors multiply the light after the shaders made it linear (plus_light_factors, below) </plus>
     LLVector3 sun_light_color = LLVector3(psky->getSunlightColor().mV);
     LLVector3 moon_light_color = LLVector3(psky->getMoonlightColor().mV);
 
@@ -792,9 +798,27 @@ void LLSettingsVOSky::applySpecial(void *ptarget, bool force)
     shader->uniform3fv(LLShaderMgr::CLOUD_COLOR, LLVector3(psky->getCloudColor().mV));
 
     shader = &((LLShaderUniforms*)ptarget)[LLGLSLShader::SG_ANY];
+    // <plus> physlight (research/416 s29): the ambient light's and the main light's (the sun's, or the moon's while the sun is down) factors minus 1, for every
+    // program: the shaders multiply the LINEAR light by them (the colours are sRGB and the shaders linearise them, so a factor on the colour would count as its 2.2th power).
+    // (0, 0) is the classic picture (off, no keys, neutral); a program that is not sent it has that too. A vec3: LLShaderUniforms has no vec2
+    shader->uniform3fv(LLShaderMgr::PLUS_LIGHT_FACTORS, LLVector3((F32)(plus::physlight::ambientFactor() - 1.0), (F32)(plus::physlight::lightFactor(getIsSunUp()) - 1.0), 0.f));
+    // </plus>
     shader->uniform1f(LLShaderMgr::SCENE_LIGHT_STRENGTH, mSceneLightStrength);
 
     LLColor3 ambient(getTotalAmbient());
+    // <plus> plus/lightning (research/401): a lightning flash lights the scene a little (none in a probe's pass,
+    // which would keep it, nor under the HDRI sky, which the flash does not light)
+    if (!plus::lightning::inProbePass() && !plusUseHdriSky())
+    {
+        const F32 flash = plus::lightning::ambientAdd(*this);
+        if (flash > 0.f)
+        {
+            ambient.mV[VRED] += flash * 0.80f;
+            ambient.mV[VGREEN] += flash * 0.88f;
+            ambient.mV[VBLUE] += flash;
+        }
+    }
+    // </plus>
 
     F32 g = getGamma();
 
@@ -821,6 +845,7 @@ void LLSettingsVOSky::applySpecial(void *ptarget, bool force)
     shader->uniform1f(LLShaderMgr::SKY_SUNLIGHT_SCALE, hdr ? sunlight_hdr_scale : sunlight_scale);
     shader->uniform1f(LLShaderMgr::SKY_AMBIENT_SCALE, ambient_scale);
     shader->uniform1i(LLShaderMgr::CLASSIC_MODE, classic_mode);
+    shader->uniform1f(LLShaderMgr::PLUS_PHYSICAL_LIGHT, plus::physlight::physicalLight() ? 1.f : 0.f); // <plus> physlight (research/417): the local lights in candela, by the inverse square (0 when not in use) </plus>
 
     LLRender::sClassicMode = classic_mode;
 

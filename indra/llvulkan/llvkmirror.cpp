@@ -396,6 +396,13 @@ void LLVKMirror::stopPresentThread()
     }
 }
 
+bool LLVKMirror::quiesceForExit(U32 wait_ms)
+{
+    LLVKDevice::instance().closePresentsForExit();     // before the wait: what the thread takes next presents nothing
+    std::unique_lock<std::mutex> lock(mPresentMutex);
+    return mPresentDone.wait_for(lock, std::chrono::milliseconds(wait_ms), [this]() { return presentIdle(); });
+}
+
 void LLVKMirror::shutdown()
 {
     VkDevice device = LLVKDevice::instance().getDevice();
@@ -1561,6 +1568,7 @@ bool LLVKMirror::endFrame(std::vector<U8>* capture, LLVKSwapchain* swapchain)
         VkSemaphore window_acquired = VK_NULL_HANDLE;
         if (!window.swapchain->acquire(mSlot, window.index, window_acquired, 0))
         {
+            window.swapchain->losePicture();    // overlay-change-only: the UI must show its picture again
             continue;   // minimized, being recreated or no free image: it keeps its last picture
         }
         if (!windows_cmd)
@@ -1714,28 +1722,49 @@ bool LLVKMirror::endFrame(std::vector<U8>* capture, LLVKSwapchain* swapchain)
     // Nor after stopPresentThread (the viewer shutting down): the thread is
     // not started again for the main window.
     const bool main_on_thread = presenting && !use_lane && LLRHI::sPresentThread && !mPresentThreadStopped && !swapchain->waitsForDisplay();
-    if (presenting && !main_on_thread && !use_lane)
+    // research/426 (LLRHI_PRESENT_MAIN_LAST): in a frame that presents other windows, theirs go first and the
+    // main window's last, so the frame's last present is the main window's (the NVIDIA overlay seems to draw on
+    // the last present's swapchain). Read once here: one frame never mixes the two orders. Frames with no other
+    // window (and the lane, which has none) are as before.
+    const bool main_last = LLRHI::sPresentMainLast && presenting && !use_lane && !mExtraPresents.empty();
+    // The main window presents on this thread (VSync, LLRHI_PRESENT_THREAD=0, or the present thread stopped).
+    const bool main_inline = presenting && !main_on_thread && !use_lane;
+    if (main_inline && main_last)
+    {
+        // The others first, here: no hand-over to the present thread to wait for. It is idle (the wait before
+        // their acquire above), so no other thread touches these swapchains.
+        for (const ExtraWindow& window : mExtraPresents)
+        {
+            window.swapchain->present(window.index);
+        }
+        lap(mCost.other_presents);
+    }
+    if (main_inline)
     {
         swapchain->present(image_index);
         lap(mCost.present);
     }
-    if (main_on_thread || !mExtraPresents.empty())
+    if (main_on_thread || (!mExtraPresents.empty() && !(main_inline && main_last)))
     {
-        // After the window's own present (queued first): the present thread
+        // After the window's own present (queued first), or before it (main_last): the present thread
         // holds the queue while the driver presents, and the main thread does
         // not submit again before the next frame.
         {
             std::lock_guard<std::mutex> lock(mPresentMutex);
             ensurePresentThread();
-            if (main_on_thread)
+            ExtraWindow main_window;
+            main_window.swapchain = swapchain;
+            main_window.index = image_index;
+            main_window.main = true;
+            if (main_on_thread && !main_last)
             {
-                ExtraWindow window;
-                window.swapchain = swapchain;
-                window.index = image_index;
-                window.main = true;
-                mPresentQueue.push_back(window);
+                mPresentQueue.push_back(main_window);
             }
             mPresentQueue.insert(mPresentQueue.end(), mExtraPresents.begin(), mExtraPresents.end());
+            if (main_on_thread && main_last)
+            {
+                mPresentQueue.push_back(main_window);
+            }
         }
         mMainPresentQueued = mMainPresentQueued || main_on_thread;
         mPresentWake.notify_one();

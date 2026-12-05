@@ -240,19 +240,15 @@ const int MAX_ACROSS = 6;
 const int MAX_UP = 6;
 
 // Splashes (llrhirain.h RAIN_SPLASH_CELL, RAIN_WORLD_PERIOD): on surfaces
-// facing up at least this much; each lasts SPLASH_LIFE; a ring spreads on the
-// surface, a crown of droplets rises and falls around it. On avatars (the
-// pass drawn on their stencil mark with u.snow.y 1) and on an umbrella's
-// canopy only the crown: a ring is still water's, not a body's or a cloth's
-// (fix-round77).
+// facing up at least this much; each lasts SPLASH_LIFE; a crown of droplets
+// rises and falls. (The ring that spread on the surface is gone: the puddles'
+// own ripples, plus/wetlook, are the rings. u.snow.y 1, the avatars' pass, now
+// changes nothing.)
 const float SPLASH_CELL = 0.25;         // m
 const float WORLD_PERIOD = 4096.0;      // m
 const float SPLASH_FACING = 0.7;
 const float CANOPY_FACING = 0.15;      // a canopy's top, down to its rim
 const float SPLASH_LIFE = 0.3;          // s
-const float RING_SPEED = 0.45;          // m/s
-const float RING_WIDTH = 0.008;         // m
-const float RING_SHARE = 0.5;
 const float CROWN_SPREAD = 0.25;        // m/s
 const float CROWN_UP = 1.1;             // m/s: the droplets' speed upwards
 const float GRAVITY = 9.8;
@@ -261,10 +257,9 @@ const float DROPLETS = 9.0;             // around the crown
 const float CROWN_HEIGHTS[3] = float[3](0.015, 0.035, 0.055);   // m: where the ray is tried above the surface
 const float MAX_CROWN_REACH = 1.0;      // m along the ray (grazing views)
 // Heavy rain's large drops (u.sun.w, plus/rain HEAVY_*; 1 as they were): the
-// ring is that many times as wide, the crown's droplets that many times as
-// large and its height (and where the ray is tried above the surface) that
-// many times, its spread sqrt of it; the ring spreads no faster (it stays in
-// its cell). The peaks stay as they were: only the area grows.
+// crown's droplets are that many times as large and its height (and where the
+// ray is tried above the surface) that many times, its spread sqrt of it. The
+// peaks stay as they were: only the area grows.
 float splashScale()
 {
     return max(u.sun.w, 1.0);
@@ -1022,19 +1017,6 @@ void main()
         vec2 w = scene.xy + u.world.xy;
         vec2 offset;
         float age;
-        // The ring on the surface (not on an avatar nor a canopy).
-        bool rings = !canopy && u.snow.y < 0.5;
-        for (uint layer = 0u; rings && layer < 2u; ++layer)
-        {
-            if (splashNear(w, layer, offset, age))
-            {
-                float ring_width = RING_WIDTH * scale;
-                float width = max(ring_width, pixel_size);
-                float ring = max(1.0 - abs(length(offset) - RING_SPEED * age) / width, 0.0);
-                float fade = 1.0 - age / SPLASH_LIFE;
-                splash += ring * fade * fade * RING_SHARE * (ring_width / width);
-            }
-        }
         // The crown: the ray a little above the surface, back towards the camera.
         if (dir.z < 0.0)
         {

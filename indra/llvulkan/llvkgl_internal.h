@@ -1839,8 +1839,9 @@ namespace llvkgl
     // they are within the epsilon of each other: the front/back switch moves
     // to where the gap equals the epsilon, it does not go away.
     //
-    // The node buffer starts with { count, capacity, flags, 0, bounds };
-    // count is read back a frame or two later and the buffer grows when it
+    // The node buffer starts with { count, capacity, flags, probe, bounds }
+    // (probe starts 0; it is written only while auto OIT's session is hybrid,
+    // below); count is read back a frame or two later and the buffer grows when it
     // was short. Fragments past the capacity are summed into the rest image
     // (weighted average, flags bit 0), which the resolve puts behind the
     // sorted nodes, and only in a session whose count passed the capacity.
@@ -1878,6 +1879,15 @@ namespace llvkgl
     // then shows (llSetAlpha) with no new draw, node_draws is not above empty_draws, so the world
     // stays classic until the count read back (a frame or two) shows nodes: for those frames the
     // avatar's alpha is drawn over the world's alpha in front of it. Recorded, not counted.
+    //
+    // Auto OIT (RenderOITMode 3, research/418, llvkgl_oitauto.h): the sessions are full until the count read
+    // back nears what the buffer can grow to, then hybrid until what full would need has been small for a while.
+    // While it is hybrid the session's flags have OIT_FLAG_PROBE, and a world draw's fragment at a pixel without
+    // avatar nodes (the classic return of OIT_FRAGMENT_CODE) at one pixel in 8 by 8, and past the same alpha
+    // gate as a node, adds 1 to the header's probe word: count + 64 * probe estimates the nodes full would
+    // have made. The world's alpha draws in split mode for the whole session then (no classic_world shortcut:
+    // with no avatar alpha on screen the world's would not be counted, and a forest would never be seen to
+    // have gone light).
 
     // The blend word: GL blend factors as OIT_FACTOR_*, equations as OIT_EQ_*,
     // and the color mask.
@@ -1911,6 +1921,7 @@ namespace llvkgl
     constexpr U32 OIT_FRONT_FIRST_LAYER = 6;   // the front's first layer; only a hybrid session writes it (split)
     constexpr U32 OIT_FLAG_REST = 1;        // the session has the rest image
     constexpr U32 OIT_FLAG_FRONT = 2;       // a hybrid session: the front layers are cleared and read (a full session's are not)
+    constexpr U32 OIT_FLAG_PROBE = 4;       // auto OIT's hybrid session: the header's probe word counts the world's alpha (research/418)
     // How a draw uses its program's OIT variant: not at all, every fragment a
     // node (no color writes), or split (hybrid world draws: the draw's own
     // blend state, nodes only at pixels with avatar nodes).
@@ -1954,6 +1965,10 @@ namespace llvkgl
     void oit_world();
     void oit_resolve();
     bool oit_snapshot_check();
+    // research/418: LLRHI::sOITAutoHybrid, sOITAutoReset and sOITAutoSnapshotEnd.
+    bool oit_auto_hybrid();
+    void oit_auto_reset_state();
+    void oit_auto_snapshot_end();
     bool oit_program_variant(U32 gl_program);
     std::string oit_report(U32 frames);
 } // namespace llvkgl

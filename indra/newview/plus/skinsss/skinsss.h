@@ -121,6 +121,25 @@ namespace plus::skinsss
         bool mSet = false;
     };
 
+    // Around the snow's mesh in the main view's G-buffer pass, after the sky's
+    // depth clear (plus/snow, research/403 section 4.5): while the pass marks, the mesh
+    // writes LLRHI::STENCIL_SNOW (llrhisnow.h; the mark set back to 0
+    // after). Every draw of the pass writes that bit with its own mark (0),
+    // so it is left only where the mesh is the nearest. holds(): the pass
+    // marks (else the mesh is not drawn: nothing would tell its pixels).
+    class SnowMarkScope
+    {
+    public:
+        SnowMarkScope();
+        ~SnowMarkScope();
+        bool holds() const { return mHolds; }
+        SnowMarkScope(const SnowMarkScope&) = delete;
+        SnowMarkScope& operator=(const SnowMarkScope&) = delete;
+
+    private:
+        const bool mHolds;
+    };
+
     // Whether this frame's G-buffer pass of the main view wrote the avatar
     // bit (the stencil then tells avatars from the rest, even with none in
     // view).

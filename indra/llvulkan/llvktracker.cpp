@@ -38,8 +38,8 @@
 LLVKTrackerMutex::LLVKTrackerMutex()
 {
 #if LL_WINDOWS
-    const char* env = std::getenv("LLRHI_TRACKER_SRW");
-    mSRW = env && *env == '1';
+    // research/398: on by default; LLRHI_TRACKER_SRW=0 is the recursive mutex (as every default-on switch: envDefaultOn).
+    mSRW = LLRHI::envDefaultOn("LLRHI_TRACKER_SRW");
 #endif
 }
 
@@ -48,7 +48,7 @@ void LLVKTrackerMutex::noteForeignUnlock()
     static std::atomic<bool> noted{ false };
     if (!noted.exchange(true))
     {
-        LL_WARNS("VKGL") << "tracker lock released on another thread than the one that took it (LLRHI_TRACKER_SRW=1)" << LL_ENDL;
+        LL_WARNS("VKGL") << "tracker lock released on another thread than the one that took it (SRW lock; LLRHI_TRACKER_SRW=0 is the recursive mutex)" << LL_ENDL;
     }
 }
 

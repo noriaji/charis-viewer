@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<!-- Charis window (plus/mediapack, research/415 3.1.1). The button in Preferences > Setup, after the SLURL rows
+     (panel_plus_prefs_setup.xml), that opens the media parts window (plus/mediapack/mediapacksettings.cpp; function
+     Plus.MediaPack.Open). 360 x 40.
+     ja: "メディア部品（ブラウザ・音楽/動画）…" (19 characters, about 290) fits the 360. -->
+<panel
+ name="plus_mediapack_open_row"
+ background_visible="false"
+ border="false"
+ follows="left|top"
+ height="40"
+ layout="topleft"
+ mouse_opaque="false"
+ width="360">
+    <plus_ps_button_compat
+     name="plus_mediapack_open"
+     follows="left|top"
+     height="40"
+     label="Media parts (browser, music and video)..."
+     layout="topleft"
+     left="0"
+     tool_tip="Shows whether the browser and the music/video parts are installed, and gets, removes or installs them from a file. They are not part of the download; they are fetched from github.com only when you agree."
+     top="0"
+     width="360">
+        <plus_ps_button_compat.commit_callback
+         function="Plus.MediaPack.Open" />
+    </plus_ps_button_compat>
+</panel>

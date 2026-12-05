@@ -113,7 +113,10 @@ void LLThumbnailCtrl::draw()
 
         // Thumbnails are usually 256x256 or smaller, either report that or
         // some high value to get image with higher priority
-        mTexturep->setKnownDrawSize(MAX_IMAGE_SIZE, MAX_IMAGE_SIZE);
+        // <plus> invthumbtip
+        const S32 known_size = plusKnownDrawSize();
+        mTexturep->setKnownDrawSize(known_size, known_size);
+        // </plus>
     }
     else if( mImagep.notNull() )
     {
@@ -240,8 +243,13 @@ void LLThumbnailCtrl::initImage()
         {
             // Should it support baked textures?
             mTexturep = LLViewerTextureManager::getFetchedTexture(mImageAssetID, FTT_DEFAULT, MIPMAP_YES, LLGLTexture::BOOST_THUMBNAIL);
-            mTexturep->forceToSaveRawImage(0);
-            mTexturep->setKnownDrawSize(MAX_IMAGE_SIZE, MAX_IMAGE_SIZE);
+            // <plus> invthumbtip: a small picture needs no full size raw image
+            if (mPlusDrawSize <= 0)
+            {
+                mTexturep->forceToSaveRawImage(0);
+            }
+            mTexturep->setKnownDrawSize(plusKnownDrawSize(), plusKnownDrawSize());
+            // </plus>
         }
     }
     else if (tvalue.isString())
@@ -257,6 +265,19 @@ void LLThumbnailCtrl::initImage()
         }
     }
 }
+
+// <plus> invthumbtip
+S32 LLThumbnailCtrl::plusKnownDrawSize() const
+{
+    if (mPlusDrawSize <= 0)
+    {
+        return MAX_IMAGE_SIZE;
+    }
+    // a power of two (as the shrunk raw image is made at the known draw size: another size makes preCreateTexture fail)
+    const S32 pixels = llmax(1, (S32)ll_round(mPlusDrawSize * LLUI::getScaleFactor().mV[VX]));
+    return (S32)get_next_power_two((U32)pixels, (U32)MAX_IMAGE_SIZE);
+}
+// </plus>
 
 void LLThumbnailCtrl::unloadImage()
 {

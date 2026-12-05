@@ -66,6 +66,10 @@ uniform mat4 inv_proj;
 
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 float calcLegacyDistanceAttenuation(float distance, float falloff);
+vec2 calcDistanceAttenuation(float distance, float falloff, float reach_m); // <plus> physlight (research/417) </plus>
+vec3 capPhysicalLight(vec3 light_value); // <plus> physlight (research/417) </plus>
+float physicalLightGain(float legacy_gain); // <plus> physlight (research/417) </plus>
+uniform float physical_light; // <plus> physlight (research/417) </plus>
 bool clipProjectedLightVars(vec3 center, vec3 pos, out float dist, out float l_dist, out vec3 lv, out vec4 proj_tc );
 vec4 getNorm(vec2 screenpos);
 vec3 getProjectedLightAmbiance(float amb_da, float attenuation, float lit, float nl, float noise, vec2 projected_uv);
@@ -125,7 +129,7 @@ void main()
 
     vec3 n = gb.normal;
 
-    float dist_atten = calcLegacyDistanceAttenuation(dist, falloff);
+    vec2 dist_atten_2 = calcDistanceAttenuation(dist, falloff, size); float dist_atten = dist_atten_2.x; // <plus> physlight (research/417): x the window (legacy attenuation when not physical), y the inverse square (1) </plus>
     if (dist_atten <= 0.0)
     {
         discard;
@@ -173,14 +177,14 @@ void main()
 
                 dlit = getProjectedLightDiffuseColor( l_dist, proj_tc.xy );
 
-                vec3 intensity = dist_atten * dlit * 3.25 * shadow; // Legacy attenuation, magic number to balance with legacy materials
+                vec3 intensity = dist_atten * dlit * physicalLightGain(3.25) * shadow * dist_atten_2.y; // Legacy attenuation, magic number to balance with legacy materials // <plus> physlight (research/417) </plus>
 
                 pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
 
                 final_color += intensity * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
             }
 
-            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
+            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * physicalLightGain(3.25) * dist_atten_2.y; //magic number to balance with legacy ambiance // <plus> physlight (research/417) </plus>
             pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
 
             final_color += amb_rgb * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
@@ -208,19 +212,19 @@ void main()
 
                 dlit = getProjectedLightDiffuseColor( l_dist, proj_tc.xy );
 
-                final_color = dlit*lit*diffuse*shadow;
+                final_color = dlit*lit*diffuse*shadow*dist_atten_2.y; // <plus> physlight (research/417) </plus>
 
                 // unshadowed for consistency between forward and deferred?
                 amb_da += (nl*0.5+0.5) /* * (1.0-shadow) */ * proj_ambiance;
             }
 
-            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy );
+            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * dist_atten_2.y; // <plus> physlight (research/417) </plus>
             final_color += diffuse.rgb * amb_rgb * max(dot(-normalize(lv), n), 0.0);
         }
 
         if (spec.a > 0.0)
         {
-            dlit *= min(nl*6.0, 1.0) * dist_atten;
+            dlit *= min(nl*6.0, 1.0) * dist_atten * dist_atten_2.y; // <plus> physlight (research/417) </plus>
 
             float fres = pow(1 - vh, 5)*0.4+0.5;
 
@@ -259,7 +263,7 @@ void main()
                         stc.x > 0.0 &&
                         stc.y > 0.0)
                     {
-                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * shadow * envIntensity;
+                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * shadow * envIntensity * ((physical_light < 0.5) ? 1.0 : dist_atten_2.x * dist_atten_2.y); // <plus> physlight (research/417): the reflection of the projector falls off as the other terms do under physical units </plus>
                     }
                 }
             }
@@ -268,8 +272,9 @@ void main()
 
     //not sure why, but this line prevents MATBUG-194
     final_color = max(final_color, vec3(0.0));
+    final_color = capPhysicalLight(final_color); // <plus> physlight (research/417): held under physical units (RGBA16F), as it was when not </plus>
     float final_scale = 1.0;
-    if (classic_mode > 0)
+    if (classic_mode > 0 && physical_light < 0.5) // <plus> physlight (research/417) </plus>
         final_scale = 0.9;
     //output linear
     frag_color.rgb = final_color * final_scale;

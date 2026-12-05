@@ -230,6 +230,8 @@ extern LLGLSLShader         gDeferredTreeShadowProgram;
 extern LLGLSLShader         gDeferredLightProgram;
 extern LLGLSLShader         gDeferredMultiLightProgram[LL_DEFERRED_MULTI_LIGHT_COUNT];
 extern LLGLSLShader         gDeferredSpotLightProgram;
+extern LLGLSLShader         gDeferredPointShadowProgram; // <plus> research/188 </plus>
+extern LLGLSLShader         gDeferredPointShadowFullProgram; // <plus> research/188 </plus>
 extern LLGLSLShader         gDeferredMultiSpotLightProgram;
 extern LLGLSLShader         gDeferredSunProgram;
 extern LLGLSLShader         gDeferredSunProbeProgram;

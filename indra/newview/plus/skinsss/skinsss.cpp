@@ -59,6 +59,10 @@
 // at any distance: a batch showing one of its skin bakes, its eyes bake, mesh
 // eyes (as above), the system body and eyeballs; the wet look's snow does not
 // lie there.
+// While it marks and the backend has the snow's mesh, a fifth bit
+// (LLRHI::STENCIL_SNOW, llrhisnow.h) is written by every draw too: plus/snow's
+// mesh, drawn after the sky's depth clear as the first opaque thing, sets it (SnowMarkScope),
+// everything nearer in front of it clears it (research/403 section 4.5).
 // Otherwise nothing changes: the depth keeps its format and the stencil is
 // never touched.
 
@@ -79,6 +83,7 @@
 #include "llrhi.h"
 #include "llrhigl.h"
 #include "llrhiskinsss.h"
+#include "llrhisnow.h"
 #include "llspatialpartition.h"
 #include "llviewercamera.h"
 #include "llviewercontrol.h"
@@ -904,6 +909,23 @@ namespace plus::skinsss
         }
     }
 
+    SnowMarkScope::SnowMarkScope()
+        : mHolds(detail::sMarking && (sMarkBits & LLRHI::STENCIL_SNOW) != 0)
+    {
+        if (mHolds)
+        {
+            setMark(LLRHI::STENCIL_SNOW);
+        }
+    }
+
+    SnowMarkScope::~SnowMarkScope()
+    {
+        if (mHolds)
+        {
+            setMark(0);
+        }
+    }
+
     bool avatarsMarkedThisFrame()
     {
         return sAvatarMarkedFrame == gFrameCount;
@@ -930,7 +952,10 @@ namespace plus::skinsss
         sLastSkin = nullptr;
         sSkinDrawsThisPass = 0;
         sAvatarBit = avatarBitWanted();
-        sMarkBits = sAvatarBit ? STENCIL_MARKS_AVATAR : STENCIL_MARKS;
+        // The snow's bit while the backend can draw the snow's mesh (research/403 section 4.5), whether or not it
+        // does this frame: every draw clears it where it passes the depth test, so it is left only where the mesh,
+        // drawn after the sky's depth clear as the first opaque thing, is the nearest. Without the mesh's pass (LLRHI_SNOW_HEIGHT=0) the bits are as before.
+        sMarkBits = (sAvatarBit ? STENCIL_MARKS_AVATAR : STENCIL_MARKS) | (LLRHI::sSnowMesh ? LLRHI::STENCIL_SNOW : 0u);
         sCameraOrigin = LLViewerCamera::getInstance()->getOrigin();
         // The scatter width on screen: width * [1][1] * height / 2 / view depth,
         // where the projection's [1][1] is 1 / tan(vertical field of view / 2).

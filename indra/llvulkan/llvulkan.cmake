@@ -63,6 +63,11 @@ if (DEFINED ENV{VULKAN_SDK} AND WINDOWS)
       ${CMAKE_CURRENT_LIST_DIR}/llvkshader.cpp
       ${CMAKE_CURRENT_LIST_DIR}/llvkskinfill.cpp
       ${CMAKE_CURRENT_LIST_DIR}/llvkskinsss.cpp
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnow.cpp
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowglsl.cpp
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowmesh.cpp
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowray.cpp
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowshell.cpp
       ${CMAKE_CURRENT_LIST_DIR}/llvkssgi.cpp
       ${CMAKE_CURRENT_LIST_DIR}/llvkssr.cpp
       ${CMAKE_CURRENT_LIST_DIR}/llvkswapchain.cpp
@@ -110,6 +115,7 @@ if (DEFINED ENV{VULKAN_SDK} AND WINDOWS)
       ${CMAKE_CURRENT_LIST_DIR}/llvkgl.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkgl_drawpath.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkgl_internal.h
+      ${CMAKE_CURRENT_LIST_DIR}/llvkgl_oitauto.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkglare.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkgpudriven.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkgpulist.h
@@ -137,6 +143,10 @@ if (DEFINED ENV{VULKAN_SDK} AND WINDOWS)
       ${CMAKE_CURRENT_LIST_DIR}/llvkshader.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkskinfill.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkskinsss.h
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnow.h
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowmesh.h
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowray.h
+      ${CMAKE_CURRENT_LIST_DIR}/llvksnowshell.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkssgi.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkssr.h
       ${CMAKE_CURRENT_LIST_DIR}/llvkswapchain.h

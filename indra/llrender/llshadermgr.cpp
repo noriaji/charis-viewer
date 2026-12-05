@@ -1606,6 +1606,10 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("shadowMapRaw1");
     mReservedUniforms.push_back("plus_cloud_map"); // <plus> plus/volclouds (research/186) </plus>
     mReservedUniforms.push_back("plus_star_art_map"); // <plus> plus/realstars (research/288) </plus>
+    mReservedUniforms.push_back("physical_light"); // <plus> plus/physlight (research/417) </plus>
+    mReservedUniforms.push_back("plus_light_factors"); // <plus> plus/physlight (research/416 s29) </plus>
+    mReservedUniforms.push_back("plus_sea_swell0"); // <plus> plus/sea (research/402) </plus>
+    mReservedUniforms.push_back("plus_sea_swell1"); // <plus> plus/sea (research/402) </plus>
 
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);
 

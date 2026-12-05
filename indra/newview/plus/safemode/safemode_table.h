@@ -81,11 +81,20 @@ namespace plus::safemode
         { L"LLRHI_FRAME_PACING", L"0" },
         { L"LLRHI_OIT", L"0" },
         { L"LLRHI_PIPELINE_CACHE", L"0" },
+        // The tracker lock as an SRW lock, on by default (research/398); 0 is the recursive mutex.
+        { L"LLRHI_TRACKER_SRW", L"0" },
         // Video memory: images over 8 MB in memory of their own, VMA's default blocks 64 MB (research/285 X3).
         { L"LLRHI_VK_BIG_BLOCKS", L"0" },
+        // The UI's vertices straight into the frame ring, on by default (research/398); 0 is the VB cache path.
+        { L"LLRHI_IMMEDIATE_RING", L"0" },
         // Work on other threads (research/63, 66, 179, 188).
         { L"LLRHI_PRESENT_THREAD", L"0" },
+        { L"LLRHI_PRESENT_MAIN_LAST", L"0" },   // research/426: test, on by default
+        { L"LLRHI_DETACH_PRESENT_ALWAYS", L"1" },   // research/427: detached windows show only changed pictures by default; a safe start shows every drawing
         { L"LLRHI_SUBMIT_LANE", L"0" },         // research/393: off unless set; named here so a stray set value is overridden
+        { L"LLRHI_SNOW_HEIGHT", L"0" },         // research/403: the snow's height field is off unless set; safe mode turns it off
+        { L"LLRHI_SNOW_TRAIL", L"0" },          // research/424: the footprints that stay (on unless 0; PlusSnowFootprints)
+        { L"LLRHI_SNOW_FAR", L"0" },            // research/421: the far shell of the snow, beyond the rings (on unless 0)
         { L"LLRHI_RENDER_THREAD", L"0" },       // research/218 vk-s2f-2: auto when unset (research/208 S2)
         { L"LLRHI_AVATAR_THREADS", L"0" },
         { L"LLRHI_SHADOW_RECORD_THREADS", L"0" },
@@ -133,6 +142,9 @@ namespace plus::safemode
         { L"LLRHI_VK_EMPTY_TRIM", L"0" },
         // No ray tracing extensions on the device (research/230).
         { L"LLRHI_VK_RAYTRACING", L"0" },
+        // The Vulkan instance is made with the window, not on a thread early in the start (research/414 V1: a driver that
+        // fails in it would fail the same way again).
+        { L"LLRHI_EARLY_INSTANCE", L"0" },
     };
 
     // Settings with no switch of their own, given to a safe start as "--set
@@ -146,6 +158,7 @@ namespace plus::safemode
     // setting kept; research/353).
     inline constexpr Switch SETTINGS[] = {
         { L"PlusVolumetricClouds", L"0" },      // plus/volclouds
+        { L"PlusPointShadows", L"0" },          // plus/pointshadow: the official point lights
         { L"PlusSkyStars", L"0" },              // plus/starfield: the official stars
         { L"PlusJ2CDecoder", L"0" },            // plus/j2cdecoder: OpenJPEG decodes (slj2k is on by default)
         { L"PlusAvatarFullDistance", L"0" },    // llvoavatar.cpp shouldImpostor: no distance beyond which avatars are impostors, as before (research/343)
@@ -162,6 +175,8 @@ namespace plus::safemode
         { L"PlusFloaterGroupMove", L"0" },       // plus/floatersnap: windows that touch do not move together (research/387)
         { L"PlusFloaterSnapGap", L"0" },        // plus/floatersnap: no gap left between windows that snapped, as the official one does
         { L"PlusFloaterSnapNearOnly", L"0" },   // plus/floatersnap: a window snaps to the edge lines of every window, as the official one does
+        { L"PlusEarlyVulkanInstance", L"0" },   // llvkdevice.cpp startEarlyInstance: the Vulkan instance is made with the window, as before (research/414 V1)
+        { L"PlusPipelineCacheReadAhead", L"0" }, // llvkdevice.cpp startCacheReadAhead: the pipeline cache file is read when the device is made, as before (research/414 V2)
     };
 
     // The environment variable that marks a safe start (the child), with its

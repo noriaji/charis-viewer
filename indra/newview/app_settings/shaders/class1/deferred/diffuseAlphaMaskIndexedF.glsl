@@ -47,6 +47,7 @@ uniform vec4 materialize_params;
 uniform vec4 materialize_color;
 void materializeClip(vec3 pos, vec4 plane, vec4 params);
 vec4 materializeEdge(vec3 pos, vec4 plane, vec4 params, vec3 color);
+uniform vec3  plus_light_factors; // physlight (research/416 s31): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture; an unset uniform is that too)
 vec4 materializeLegacyAlbedo(vec4 albedo, vec4 edge);
 // </plus>
 vec4 encodeNormal(vec3 n, float env, float gbuffer_flag);
@@ -79,6 +80,8 @@ void main()
     // lines) glows, in the emissive target (softenLightF.glsl adds it to legacy faces) or, without
     // one, as fullbright albedo
     vec4 materialize_edge = materializeEdge(vary_position, materialize_plane, materialize_params, materialize_color.rgb);
+    // physlight (research/416 s31): the band is lit on the screen as C++ made it (divided by effectiveExposure(), the ratio in it); the G-buffer's emission is times the main light's factor in softenLightF/pbrBaseLight, so it is divided out here
+    materialize_edge.rgb /= 1.0 + plus_light_factors.y;
 #if defined(HAS_EMISSIVE)
     frag_data[3].rgb += materialize_edge.rgb;
 #else

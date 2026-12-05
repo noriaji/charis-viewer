@@ -5,6 +5,10 @@
   these by name, as they do strings.xml.
 -->
 <strings>
+  <!-- outfits (research/398): the outfit's contents could not be fetched (the outfit list) -->
+  <string name="PlusOutfitsNone">You don't have any outfits yet.</string>
+  <string name="PlusOutfitContentsFailed">Could not load this outfit. Open it again to retry.</string>
+  <string name="PlusOutfitsSearchMore">Search shows the first matches; [COUNT] more match. Type more to narrow it down.</string>
   <!-- floatersnap: the drop-down item of a snap distance or gap that is not one of the listed values (Preferences > Charis > General) -->
   <string name="PlusFloaterSnapCustom">Custom ([VALUE])</string>
   <!-- floatersnap: the line over a window dragged together with the windows touching it -->
@@ -51,6 +55,9 @@
   <!-- grouptitles: the toolbar button (app_settings/commands_plus.xml) -->
   <string name="Command_PlusGroupTitles_Label">Group Titles</string>
   <string name="Command_PlusGroupTitles_Tooltip">Change active group tag, and the one used in each region (Auto Region)</string>
+  <!-- favoriteswindow: the toolbar button (app_settings/commands_plus.xml) -->
+  <string name="Command_PlusFavorites_Label">Inventory Favorites</string>
+  <string name="Command_PlusFavorites_Tooltip">Open your inventory favorites in a window of their own</string>
   <!-- groupwhitelist: the tip when the chat of a refused group is opened -->
   <string name="PlusGroupChatRefusedTip">You have set this group's chat not to be received. Change it under "Group chat" in the group's profile.</string>
   <!-- outfitbackup: the question at login and the result -->

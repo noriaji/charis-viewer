@@ -65,6 +65,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus.h"
+#include "plus/physlight/physlight.h"
 
 #include "skinfill.h"
 
@@ -395,7 +396,7 @@ namespace
         const bool sun = environment.getIsSunUp();
         const LLVector4& towards = sun ? gPipeline.mTransformedSunDir : gPipeline.mTransformedMoonDir;
         direction.set(towards.mV[VX], towards.mV[VY], towards.mV[VZ]);
-        color = linearColor3(sun ? sky->getSunDiffuse() : sky->getMoonDiffuse());
+        color = linearColor3(sun ? sky->getSunDiffuse() : sky->getMoonDiffuse()) * (F32)plus::physlight::lightFactor(sun); // physlight (research/416): the world's light is times its factor (1 when not in use)
         return direction.normalize() > 0.f && (color.mV[VRED] > 0.f || color.mV[VGREEN] > 0.f || color.mV[VBLUE] > 0.f);
     }
 
@@ -420,7 +421,7 @@ namespace
     F32 ambientLuminance()
     {
         LLSettingsSky::ptr_t sky = LLEnvironment::instance().getCurrentSky();
-        return sky ? plus::luminance(linearColor3(sky->getTotalAmbient())) : 0.f;
+        return sky ? plus::luminance(linearColor3(sky->getTotalAmbient())) * (F32)plus::physlight::ambientFactor() : 0.f; // physlight (research/416): times the factor the world's ambient light has
     }
 
     // The sun's shadows of this frame are there to read: the light map's r and the cascades the fill reads.

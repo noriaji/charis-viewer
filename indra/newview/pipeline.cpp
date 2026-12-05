@@ -148,12 +148,15 @@
 
 // <plus>
 #include "plus/activecensus/activecensus.h"
+#include "plus/physlight/physlight.h"
+#include "plus/loginfast/loginfast.h" // startup trace (research/413)
 #include "plus/idlecheap/idlecensus.h"
 #include "plus/avatarrefl/avatarrefl.h"
 #include "plus/cullinto/cullinto.h"
 #include "plus/cullinto/cullrecord.h"
 #include "plus/cullinto/cullreuse.h"
 #include "plus/derez/derez.h" // research/257
+#include "plus/pointshadow/pointshadow.h" // research/188
 #include "plus/focuslock/focuslock.h"
 #include "plus/glare/glare.h"
 #include "plus/gtao/gtao.h"
@@ -161,6 +164,7 @@
 #include "plus/look/look.h"
 #include "plus/atmosphere/atmosphere.h"
 #include "plus/rain/rain.h"
+#include "plus/rain/overhead.h" // research/431: the snow map's masked batches
 #include "plus/retained/retained.h"
 #include "plus/shadowbridge/shadowbridge.h"
 #include "plus/shadowdist/shadowdist.h"
@@ -171,6 +175,7 @@
 #include "plus/shadowshift/shadowshift.h"
 #include "plus/skinfill/skinfill.h"
 #include "plus/skinsss/skinsss.h"
+#include "plus/snow/snow.h" // research/403
 #include "plus/ssgi/ssgi.h"
 #include "plus/ssr/ssr.h"
 #include "plus/upscale/upscale.h"
@@ -543,6 +548,7 @@ void LLPipeline::connectRefreshCachedSettingsSafe(const std::string name)
 
 void LLPipeline::init()
 {
+    plus::loginfast::startMark("gPipeline.init: begin"); // <plus> startup trace (research/413) </plus>
     refreshCachedSettings();
 
     mRT = &mMainRT;
@@ -612,7 +618,9 @@ void LLPipeline::init()
     mBackfaceCull = true;
 
     // Enable features
+    plus::loginfast::startMark("gPipeline.init: pools done, before setShaders"); // <plus> startup trace (research/413) </plus>
     LLViewerShaderMgr::instance()->setShaders();
+    plus::loginfast::startMark("gPipeline.init: setShaders done"); // <plus> startup trace (research/413) </plus>
 
     for (U32 i = 0; i < 2; ++i)
     {
@@ -750,6 +758,7 @@ void LLPipeline::init()
             LLUIImage::enableDisplayListsCollection(enable_buffers);
         });
     }
+    plus::loginfast::startMark("gPipeline.init: end (buffers, settings signals)"); // <plus> startup trace (research/413) </plus>
 }
 
 LLPipeline::~LLPipeline()
@@ -759,6 +768,8 @@ LLPipeline::~LLPipeline()
 void LLPipeline::cleanup()
 {
     assertInitialized();
+
+    plus::pointshadow::release(); // <plus> research/188: the slots' drawables and maps go before the pipeline does </plus>
 
     mGroupQ1.clear() ;
     mGroupCaptureWait.clear();      // <plus> research/340 </plus>
@@ -844,6 +855,7 @@ void LLPipeline::destroyGL()
 {
     stop_glerror();
     unloadShaders();
+    plus::pointshadow::release(); // <plus> research/188: also while a probe snapshot keeps releaseSpotShadowTargets from running </plus>
     mHighlightFaces.clear();
 
     resetDrawOrders();
@@ -1466,6 +1478,7 @@ void LLPipeline::releaseSpotShadowTargets()
         {
             mSpotShadow[i].release();
         }
+        plus::pointshadow::release(); // <plus> research/188: the point light shadow maps go with the projector ones </plus>
     }
 }
 
@@ -2053,6 +2066,8 @@ void LLPipeline::unlinkDrawable(LLDrawable *drawable)
     assertInitialized();
 
     LLPointer<LLDrawable> drawablep = drawable; // make sure this doesn't get deleted before we are done
+
+    plus::pointshadow::forget(drawable); // <plus> research/188: a point light's slot does not hold a drawable that leaves the world </plus>
 
     // Based on flags, remove the drawable from the queues that it's on.
     if (drawablep->isState(LLDrawable::ON_MOVE_LIST))
@@ -4424,6 +4439,7 @@ void LLPipeline::rebuildPriorityGroups()
             ++mPriorityBuiltWaiting;
             waitable = true;    // <plus> research/295 </plus>
         }
+        plus::snow::countRebuild(group); // <plus> snow-mesh (research/403 4.2): a static group built inside the snow's map </plus>
         // <plus> research/295: the cause and the time of each group built in this loop
         if (note_causes)
         {
@@ -4456,6 +4472,7 @@ void LLPipeline::rebuildPriorityGroups()
             later.push_back(group);     // keeps IN_BUILD_Q1
             continue;
         }
+        plus::snow::countRebuild(group); // <plus> snow-mesh (research/403 4.2) </plus>
         LLTimer rebuild_timer;
         group->rebuildGeom();
         mGroupRebuildSpent += rebuild_timer.getElapsedTimeF32();
@@ -5513,6 +5530,7 @@ void LLPipeline::postSort(LLCamera &camera)
 
             if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
             {  // no way this group is going to be drawable without a rebuild
+                plus::snow::countRebuild(group); // <plus> snow-mesh (research/403 4.2): a static group built inside the snow's map </plus>
                 group->rebuildGeom();
             }
 
@@ -5732,6 +5750,7 @@ void LLPipeline::postSort(LLCamera &camera)
 
         if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
         {  // no way this group is going to be drawable without a rebuild
+            plus::snow::countRebuild(group); // <plus> snow-mesh (research/403 4.2): a static group built inside the snow's map </plus>
             group->rebuildGeom();
         }
 
@@ -6165,6 +6184,144 @@ void LLPipeline::renderHighlights()
 //debug use
 U32 LLPipeline::sCurRenderPoolType = 0 ;
 
+// <plus> snow-far (research/421 4.2): a terrain face as every native path reads it, in one place
+// (LLDrawPoolTerrain::drawLoop's draw: the face's indices, the patch's vertex buffer, the region's render matrix as the model). Reads only.
+// A condition only the snow's shell needs (its normals, say) goes in its caller, not here: this decides the shadow's rows and
+// packets too, which would silently drop a terrain face.
+namespace
+{
+    struct RHITerrainFace
+    {
+        U32 vertex_buffer = 0;      // GL buffer names
+        U32 index_buffer = 0;
+        U32 index_type = 0;
+        U32 first_index = 0;
+        U32 index_count = 0;
+        U32 position_offset = 0;
+        U32 vertex_count = 0;       // what the buffers hold
+        U32 index_total = 0;
+        const F32* model = nullptr; // the region's render matrix (column-major 4x4)
+    };
+
+    // false: nothing to draw (no buffer, no region, no indices).
+    bool rhi_terrain_face(LLFace* face, RHITerrainFace& out)
+    {
+        LLVertexBuffer* vb = face ? face->getVertexBuffer() : nullptr;
+        LLDrawable* drawable = face ? face->getDrawable() : nullptr;
+        LLViewerRegion* region = drawable ? drawable->getRegion() : nullptr;
+        if (!vb || !region || !face->getIndicesCount() || !vb->getGLBuffer() || !vb->getGLIndices())
+        {
+            return false;
+        }
+        out.vertex_buffer = vb->getGLBuffer();
+        out.index_buffer = vb->getGLIndices();
+        out.index_type = vb->getIndicesType();
+        out.first_index = (U32)face->getIndicesStart();
+        out.index_count = face->getIndicesCount();
+        out.position_offset = vb->getOffset(LLVertexBuffer::TYPE_VERTEX);
+        out.vertex_count = vb->getNumVerts();
+        out.index_total = vb->getNumIndices();
+        out.model = (const F32*)region->mRenderMatrix.mMatrix;
+        return true;
+    }
+}
+// </plus>
+
+// <plus> snow-far (research/421 4.2): the snow's mesh and, when the shell wants them, the land's patches as the main view draws them
+// (the pools' faces, read as the shadow's packets read them; a run of faces of one buffer with the indices one after the other is one
+// packet, as rhi_continues has it). The packet list keeps its capacity (this thread only).
+namespace
+{
+    // p follows `last` in the same buffers, with the same offsets and model, its indices right after the last's.
+    bool rhi_shell_continues(const LLRHI::SnowShellPacket& last, const LLRHI::SnowShellPacket& p)
+    {
+        return last.vertex_buffer == p.vertex_buffer && last.index_buffer == p.index_buffer && last.index_type == p.index_type &&
+               last.position_offset == p.position_offset && last.normal_offset == p.normal_offset && last.model == p.model &&
+               last.first_index + last.index_count == p.first_index;
+    }
+
+    void rhi_snow_mesh(LLCamera& camera, const std::map<uintptr_t, LLDrawPool*>& terrain_pools)
+    {
+        static std::vector<LLRHI::SnowShellPacket> packets;
+        static bool full_logged = false;
+        packets.clear();
+        F32 near_m = 0.f;
+        F32 far_m = 0.f;
+        F32 cull_m = 0.f;
+        plus::snow::MeshInputs inputs;
+        const bool wanted = plus::snow::shellWanted(camera, near_m, far_m, cull_m, inputs);
+        if (wanted)
+        {
+            // A patch is 16 m across: all its faces share the drawable, whose group position is the patch's centre (not a face's
+            // mCenterAgent, which the north and east strips set to a point on the patch's edge); no vertex is further than 11.3 m
+            // from it (and the land's slope adds a little).
+            const F32 margin = 14.f;
+            const LLVector3 eye = camera.getOrigin();
+            for (const auto& entry : terrain_pools)
+            {
+                const LLFacePool* pool = static_cast<const LLFacePool*>(entry.second);
+                for (LLFace* face : pool->mDrawFace)
+                {
+                    const LLDrawable* drawable = face ? face->getDrawable() : nullptr;
+                    if (!drawable)
+                    {
+                        continue;
+                    }
+                    const F32* centre = drawable->getPositionGroup().getF32ptr();
+                    const F32 dx = centre[VX] - eye.mV[VX];
+                    const F32 dy = centre[VY] - eye.mV[VY];
+                    const F32 dz = centre[VZ] - eye.mV[VZ];
+                    const F32 reach = std::hypot(dx, dy);
+                    if (reach < near_m - margin || reach > far_m + margin)
+                    {
+                        continue;
+                    }
+                    // The 3D reach of the patch's nearest vertex: its centre's, less its corners' 11.3 m across and half its height range.
+                    const LLVector4a* extents = drawable->getSpatialExtents();
+                    const F32 half_height = 0.5f * (extents[1].getF32ptr()[VZ] - extents[0].getF32ptr()[VZ]);
+                    if (std::sqrt(reach * reach + dz * dz) > cull_m + std::hypot(11.3f, half_height) + 2.f)
+                    {
+                        continue;
+                    }
+                    RHITerrainFace terrain;
+                    const LLVertexBuffer* vb = face->getVertexBuffer();
+                    if (!rhi_terrain_face(face, terrain) || !vb->hasDataType(LLVertexBuffer::TYPE_NORMAL))
+                    {
+                        continue;
+                    }
+                    LLRHI::SnowShellPacket p;
+                    p.vertex_buffer = terrain.vertex_buffer;
+                    p.index_buffer = terrain.index_buffer;
+                    p.index_type = terrain.index_type;
+                    p.first_index = terrain.first_index;
+                    p.index_count = terrain.index_count;
+                    p.position_offset = terrain.position_offset;
+                    p.normal_offset = vb->getOffset(LLVertexBuffer::TYPE_NORMAL);
+                    p.vertex_count = terrain.vertex_count;
+                    p.index_total = terrain.index_total;
+                    p.model = terrain.model;
+                    p.water = drawable->getRegion()->getWaterHeight();
+                    if (!packets.empty() && rhi_shell_continues(packets.back(), p))
+                    {
+                        packets.back().index_count += p.index_count;
+                    }
+                    else if (packets.size() < LLRHI::SNOW_SHELL_MAX_PACKETS)
+                    {
+                        packets.push_back(p);
+                    }
+                    else if (!full_logged)
+                    {
+                        full_logged = true;
+                        LL_WARNS("VKSnow") << "Snow shell: more than " << LLRHI::SNOW_SHELL_MAX_PACKETS << " runs of land faces; the rest are not drawn" << LL_ENDL;
+                    }
+                }
+            }
+        }
+        plus::snow::renderMesh(camera, wanted ? &inputs : nullptr, packets.data(), (U32)packets.size());
+    }
+}
+// </plus>
+
 void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
 {
     LLAppViewer::instance()->pingMainloopTimeout("Pipeline:RenderGeomDeferred");
@@ -6231,6 +6388,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
         }
 
         U32 cur_type = 0;
+        bool snow_mesh_done = false; // <plus> snow-mesh (research/403 4.5): the snow's mesh is drawn once, before the first pool after the sky </plus>
 
         gGL.setColorMask(true, true);
 
@@ -6241,6 +6399,16 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
             LLDrawPool *poolp = *iter1;
 
             cur_type = poolp->getType();
+
+            // <plus> snow-mesh (research/403 4.5): LLDrawPoolWLSky::endDeferredPass clears the depth, so the snow's mesh (the main view only,
+            // its mark STENCIL_SNOW) is drawn after it, as the first opaque thing: before the first pool after the sky (the land, the
+            // prims and the water test their depth against it; occlusion, before the grass pool, sees it).
+            if (!snow_mesh_done && cur_type > LLDrawPool::POOL_WL_SKY)
+            {
+                snow_mesh_done = true;
+                rhi_snow_mesh(camera, mTerrainPools);
+            }
+            // </plus>
 
             if (mProbeStatic.collecting && cur_type > LLDrawPool::POOL_WL_SKY)
             {
@@ -6303,6 +6471,8 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
             iter1 = iter2;
             stop_glerror();
         }
+
+        if (!snow_mesh_done) rhi_snow_mesh(camera, mTerrainPools); // <plus> snow-mesh: no pool after the sky: the mesh is drawn here </plus>
 
         if (mProbeStatic.collecting)
         {
@@ -8085,6 +8255,11 @@ void LLPipeline::setupHWLights()
     { //darken local lights when probe ambiance is above 1
         light_scale = mReflectionMapManager.mLightScale;
     }
+    // <plus> physlight (research/417): under a sky that gives illuminances the local lights are in candela: the colour (strength x
+    // I_FULL) over the main light's reference (1 when not in use). Every light colour below goes through light_scale.
+    const F32 physical_scale = (F32)plus::physlight::lightColorScale();
+    light_scale *= physical_scale;
+    // </plus>
 
 
     LLEnvironment& environment = LLEnvironment::instance();
@@ -8209,7 +8384,10 @@ void LLPipeline::setupHWLights()
                 light_color *= fade;
             }
 
-            if (light_color.magVecSquared() < 0.001f)
+            // <plus> physlight (research/417): the cut-off is judged on the colour before the candela scale (a strength-1 light is
+            // 10 / 100000 = 0.0001 by day: it would never pass), so the same lights stay as without it (the scale is 1 then)
+            if (light_color.magVecSquared() < 0.001f * physical_scale * physical_scale)
+            // </plus>
             {
                 continue;
             }
@@ -9427,6 +9605,14 @@ void LLPipeline::generateLuminance(LLRenderTarget* src, LLRenderTarget* dst)
 }
 
 void LLPipeline::generateExposure(LLRenderTarget* src, LLRenderTarget* dst, bool use_history) {
+    // <plus> physlight (research/416): under a sky that gives illuminances the ratio brings the picture back: the exposure map is kept at 1
+    // (no history, so that it is 1 from the first frame; the history starts again from 1 when the sky stops giving them)
+    const bool physlight_flat = plus::physlight::flatExposure();
+    if (physlight_flat)
+    {
+        use_history = false;
+    }
+    // </plus>
     // exposure sample
     {
         LL_PROFILE_GPU_ZONE("exposure sample");
@@ -9524,10 +9710,17 @@ void LLPipeline::generateExposure(LLRenderTarget* src, LLRenderTarget* dst, bool
             }
         }
 
+        // <plus> physlight (research/416): the exposure map at 1 (the min and the max both 1, and the HDR offset of the sky is not used)
+        if (physlight_flat)
+        {
+            exp_min = 1.f;
+            exp_max = 1.f;
+        }
+        // </plus>
         shader->uniform1f(dt, gFrameIntervalSeconds);
         shader->uniform2f(noiseVec, ll_frand() * 2.0f - 1.0f, ll_frand() * 2.0f - 1.0f);
         shader->uniform4f(dynamic_exposure_params, dynamic_exposure_coefficient, exp_min, exp_max, dynamic_exposure_speed_error);
-        shader->uniform4f(dynamic_exposure_params2, sky->getHDROffset(should_auto_adjust()), exp_min, exp_max, dynamic_exposure_speed_target);
+        shader->uniform4f(dynamic_exposure_params2, physlight_flat ? 1.f : sky->getHDROffset(should_auto_adjust()), exp_min, exp_max, dynamic_exposure_speed_target); // <plus> physlight (research/416): 1 when flat </plus>
 
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
@@ -9598,6 +9791,7 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         static LLCachedControl<F32> exposure(gSavedSettings, "RenderExposure", 1.f);
 
         F32 e = llclamp(exposure(), 0.5f, 4.f);
+        e *= (F32)plus::physlight::exposureRatio(); // <plus> physlight (research/416): the ratio that brings the sky's lights back (1 when not in use) </plus>
 
         static LLStaticHashedString s_exposure("exposure");
         static LLStaticHashedString tonemap_mix("tonemap_mix");
@@ -10875,6 +11069,11 @@ void LLPipeline::bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_
 
     shader.uniform3fv(LLShaderMgr::SUNLIGHT_COLOR, 1, sun_diffuse.mV);
     shader.uniform3fv(LLShaderMgr::MOONLIGHT_COLOR, 1, mMoonDiffuse.mV);
+    // <plus> physlight (research/416 s29): the colours are the classic ones (the factors multiply the linear light in the shaders: plus_light_factors).
+    // physlight (research/417): the local lights' physical units. The deferred light programs (point, multi, spot, multi spot) are not in the shader
+    // list that LLSettingsVOSky::applySpecial reaches (the official code sends them CLASSIC_MODE by hand), so every program bound here gets it
+    shader.uniform1f(LLShaderMgr::PLUS_PHYSICAL_LIGHT, plus::physlight::physicalLight() ? 1.f : 0.f);
+    // </plus>
 
     shader.uniform1f(LLShaderMgr::REFLECTION_PROBE_MAX_LOD, mReflectionMapManager.mMaxProbeLOD);
 }
@@ -10953,6 +11152,17 @@ namespace
         return on;
     }
 
+    // <plus> research/188: the camera is outside the light's box (centre c, half size s, 0.2 m margin): the box is
+    // drawn; inside, the light goes through a full-screen triangle
+    bool camera_outside_light_box(const LLCamera* camera, const F32* c, F32 s)
+    {
+        const F32* o = camera->getOrigin().mV;
+        return o[0] > c[0] + s + 0.2f || o[0] < c[0] - s - 0.2f ||
+               o[1] > c[1] + s + 0.2f || o[1] < c[1] - s - 0.2f ||
+               o[2] > c[2] + s + 0.2f || o[2] < c[2] - s - 0.2f;
+    }
+    // </plus>
+
     // What the light loop of renderDeferredLighting reads of an entry of
     // mNearbyLights. Reading it costs cache misses on every light (drawable,
     // object, light parameters: LLVOVolume::getLightRadius alone was 0.7% of
@@ -10979,6 +11189,9 @@ namespace
     // local light table (on; calcNearbyLights counts and compares, not this)
     LLLocalLights::Counts sUncountedReads;
     // </plus>
+    // <plus> research/188: set by generateSunShadow after it read the lights; the next nearby_lights call (lighting) reuses the read
+    bool sNearbyLightsReadForShadows = false;
+    // </plus>
     template <class LightSet>
     const std::vector<NearbyLight>& nearby_lights(const LightSet& lights, S32 limit)
     {
@@ -10987,6 +11200,16 @@ namespace
         static U32 kept_frame = 0;
         static U32 kept_version = 0;
         static S32 kept_limit = 0;
+        // <plus> research/188: plus/pointshadow read the lights a moment ago in this frame (generateSunShadow); the
+        // lighting pass takes that read, once (nothing changes a light between the two)
+        if (sNearbyLightsReadForShadows && !gCubeSnapshot && !kept_shared && kept_frame == LLFrameTimer::getFrameCount() &&
+            kept_version == sNearbyLightsVersion && kept_limit == limit)
+        {
+            sNearbyLightsReadForShadows = false;
+            return kept;
+        }
+        sNearbyLightsReadForShadows = false;
+        // </plus>
         const bool shared = light_fast() && gCubeSnapshot;
         if (shared && kept_shared && kept_frame == LLFrameTimer::getFrameCount() && kept_version == sNearbyLightsVersion &&
             kept_limit == limit)
@@ -11062,6 +11285,11 @@ void LLPipeline::renderDeferredLighting()
     { //darken local lights when probe ambiance is above 1
         light_scale = mReflectionMapManager.mLightScale;
     }
+    // <plus> physlight (research/417): under a sky that gives illuminances the local lights are in candela: the colour (strength x
+    // I_FULL) over the main light's reference (1 when not in use). Every light colour below goes through light_scale.
+    const F32 physical_scale = (F32)plus::physlight::lightColorScale();
+    light_scale *= physical_scale;
+    // </plus>
 
     LLRenderTarget *screen_target         = &mRT->screen;
     LLRenderTarget* deferred_light_target = &mRT->deferredLight;
@@ -11307,6 +11535,8 @@ void LLPipeline::renderDeferredLighting()
                 const bool batch_lights = light_batch_ready(gDeferredLightProgram);
                 static std::vector<LightRow> light_rows;
                 light_rows.clear();
+                plus::pointshadow::beginLights(); // <plus> research/188 </plus>
+                const bool point_shadows = plus::pointshadow::anyLive(); // <plus> research/188: asked once, not by each light </plus>
                 // mNearbyLights already includes distance calculation and excludes muted avatars.
                 // It is calculated from mLights
                 // mNearbyLights also provides fade value to gracefully fade-out out of range lights
@@ -11337,7 +11567,9 @@ void LLPipeline::renderDeferredLighting()
                     // send light color to shader in linear space
                     LLColor3 col = light.color * light_scale;
 
-                    if (col.magVecSquared() < 0.001f)
+                    // <plus> physlight (research/417): judged before the candela scale, as in setupHWLights (the scale is 1 when not in use)
+                    if (col.magVecSquared() < 0.001f * physical_scale * physical_scale)
+                    // </plus>
                     {
                         continue;
                     }
@@ -11356,9 +11588,25 @@ void LLPipeline::renderDeferredLighting()
 
                     sVisibleLightCount++;
 
-                    if (camera->getOrigin().mV[0] > c[0] + s + 0.2f || camera->getOrigin().mV[0] < c[0] - s - 0.2f ||
-                        camera->getOrigin().mV[1] > c[1] + s + 0.2f || camera->getOrigin().mV[1] < c[1] - s - 0.2f ||
-                        camera->getOrigin().mV[2] > c[2] + s + 0.2f || camera->getOrigin().mV[2] < c[2] - s - 0.2f)
+                    // <plus> plus/pointshadow (research/188): a light with a shadow map is drawn apart, below
+                    if (point_shadows && !light.spotlight)
+                    {
+                        const S32 shadow_slot = plus::pointshadow::slotOf(drawablep);
+                        if (shadow_slot >= 0)
+                        {
+                            plus::pointshadow::LitLight lit;
+                            lit.slot = shadow_slot;
+                            memcpy(lit.center, c, sizeof(lit.center));
+                            lit.size = s;
+                            memcpy(lit.color, col.mV, sizeof(lit.color));
+                            lit.falloff = light.falloff;
+                            plus::pointshadow::addLight(lit);
+                            continue;
+                        }
+                    }
+                    // </plus>
+
+                    if (camera_outside_light_box(camera, c, s)) // <plus> research/188: was the inline test (shared with renderPointShadowLights) </plus>
                     {  // draw box if camera is outside box
                         if (light.spotlight)
                         {
@@ -11435,6 +11683,8 @@ void LLPipeline::renderDeferredLighting()
 
                 unbindDeferredShader(gDeferredLightProgram);
             }
+
+            renderPointShadowLights(screen_target); // <plus> research/188: the point lights that have a shadow map, one by one </plus>
 
             if (!spot_lights.empty())
             {
@@ -11806,6 +12056,77 @@ void LLPipeline::doWaterExclusionMask()
     LLRHI::clearColor(0, 0, 0, 0);
 }
 
+// <plus> plus/pointshadow (research/188): the point lights that have a shadow map (the local light loop left them
+// in plus::pointshadow's queue), one program bind and one draw per light, in the main target's "local lights"
+// state: the box of the light (the camera outside it), or a full-screen triangle (inside). The faces are listed
+// as inputs of the pass, as the sun's maps are in the sun light pass.
+void LLPipeline::renderPointShadowLights(LLRenderTarget* screen_target)
+{
+    U32 count = 0;
+    const plus::pointshadow::LitLight* lights = plus::pointshadow::queuedLights(count);
+    if (count == 0)
+    {
+        return;
+    }
+
+    LLRHI::gpuMark("point lights shadowed");
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - shadowed point lights");
+    LL_PROFILE_GPU_ZONE("shadowed point lights");
+
+    LLViewerCamera* camera = LLViewerCamera::getInstance();
+    const glm::mat4 mat = get_current_modelview();
+    const S32 classic_mode = LLEnvironment::instance().getCurrentSky()->canAutoAdjust() ? 1 : 0;
+
+    if (mCubeVB.isNull())
+    {
+        mCubeVB = ll_create_cube_vb(LLVertexBuffer::MAP_VERTEX);
+    }
+
+    for (U32 i = 0; i < count; ++i)
+    {
+        const plus::pointshadow::LitLight& light = lights[i];
+        LLRenderTarget* face[plus::pointshadow::FACES];
+        for (U32 f = 0; f < plus::pointshadow::FACES; ++f)
+        {
+            face[f] = plus::pointshadow::faceTarget(light.slot, f);
+        }
+
+        LLVector4a center;
+        center.load3(light.center);
+        const F32* c = center.getF32ptr();
+        const bool box = camera_outside_light_box(camera, c, light.size);
+        LLGLSLShader& shader = box ? gDeferredPointShadowProgram : gDeferredPointShadowFullProgram;
+
+        const LLPassScope native_pass("shadowed point lights", screen_target, { LLPassScope::attachment(&mRT->deferredScreen, 0), LLPassScope::attachment(&mRT->deferredScreen, 1), LLPassScope::attachment(&mRT->deferredScreen, 2), LLPassScope::attachment(&mRT->deferredScreen, 3), LLPassScope::depth(&mRT->deferredScreen), LLPassScope::depth(face[0]), LLPassScope::depth(face[1]), LLPassScope::depth(face[2]), LLPassScope::depth(face[3]), LLPassScope::depth(face[4]), LLPassScope::depth(face[5]) }); // LLRHI native (research/137 N12): plus/pointshadow's pass
+        LLGLDepthTest depth(box ? GL_TRUE : GL_FALSE, GL_FALSE);
+        bindDeferredShader(shader);
+        plus::pointshadow::bindSlot(shader, light.slot);
+
+        shader.uniform1f(LLShaderMgr::LIGHT_SIZE, light.size);
+        shader.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, light.color);
+        shader.uniform1f(LLShaderMgr::LIGHT_FALLOFF, light.falloff);
+        shader.uniform1i(LLShaderMgr::CLASSIC_MODE, classic_mode);
+
+        if (box)
+        {
+            shader.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
+            gGL.syncMatrices();
+            mCubeVB->setBuffer();
+            mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+        }
+        else
+        {
+            glm::vec3 tc(center);
+            tc = mul_mat4_vec3(mat, tc);
+            shader.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, glm::value_ptr(tc));
+            mScreenTriangleVB->setBuffer();
+            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+        }
+        unbindDeferredShader(shader);
+    }
+}
+// </plus>
+
 void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
 {
     //construct frustum
@@ -12023,6 +12344,7 @@ void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
 {
     if (!sReflectionProbesEnabled)
     {
+        plus::wetlook::bindGlint(shader);   // <plus> the snow's glints do not need the probes (research/420) </plus>
         return;
     }
 
@@ -12095,6 +12417,8 @@ void LLPipeline::bindReflectionProbes(LLGLSLShader& shader)
     plus::ssr::bind(shader);
     // plus/ssgi: on the main view's lighting, plusSsgiMap is this frame's indirect light (research/164)
     plus::ssgi::bind(shader);
+    // plus/wetlook: on the main view's lighting, plusSnowGlintMap is this frame's snow glints (research/420)
+    plus::wetlook::bindGlint(shader);
     // </plus>
 }
 
@@ -12364,6 +12688,7 @@ void LLPipeline::renderShadowCasters(const glm::mat4& view, const glm::mat4& pro
         mRHINativeTerrain = 0; // LLRHI
     }
 
+    if (!plus::rain::overhead::snow::maskPass()) // <plus> research/431: the snow's map draws its masked batches in drawNativeShadowCasters only </plus>
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow alpha");
         LL_PROFILE_GPU_ZONE("shadow alpha");
@@ -13570,6 +13895,47 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
         mShadowSpotLight[0] = mShadowSpotLight[1] = NULL;
     }
 
+    // <plus> plus/pointshadow (research/188): the nearest point lights' shadow maps (six faces each), after the projectors'
+    if (!gCubeSnapshot)
+    {
+        if (plus::pointshadow::wantedSlots() > 0)
+        {
+            LLRHI::gpuMark("point shadow");
+            LLRHI::cpuDetailMark("shadow point"); // frame cost detail (research/113): the point light shadows apart from "shadow spot"
+            static LLCachedControl<S32> point_shadow_light_count(gSavedSettings, "RenderLocalLightCount", 256);
+            static std::vector<plus::pointshadow::Candidate> point_candidates;
+            point_candidates.clear();
+            for (const NearbyLight& light : nearby_lights(mNearbyLights, point_shadow_light_count))
+            {
+                if (!light.volume || light.spotlight || light.attachment || light.size <= 0.001f)
+                {
+                    continue;
+                }
+                LLVector4a center;
+                center.load3(light.center);
+                LLVector4a size;
+                size.splat(light.size);
+                if (camera.AABBInFrustumNoFarClip(center, size) == 0)
+                {
+                    continue;
+                }
+                plus::pointshadow::Candidate& candidate = point_candidates.emplace_back();
+                candidate.drawable = light.drawable;
+                memcpy(candidate.center, light.center, sizeof(candidate.center));
+                candidate.size = light.size;
+                candidate.brightness = sqrtf(light.color.magVecSquared());
+                // what encloses the light's own prim: the official limit's bound (llviewerobject.cpp, sheared prims too)
+                candidate.owner_radius = LLVector3(1.f, 1.f, 0.5f).scaleVec(light.volume->getScale()).magVec();
+            }
+            sNearbyLightsReadForShadows = true; // the lighting pass reuses this read
+            plus::pointshadow::generate(camera, point_candidates.data(), (U32)point_candidates.size());
+        }
+        else
+        {
+            plus::pointshadow::generate(camera, nullptr, 0); // frees what an earlier frame made
+        }
+    }
+    // </plus>
 
     if (!CameraOffset)
     {
@@ -17479,16 +17845,23 @@ U64 LLPipeline::rhiListTerrainRow(LLFace* face)
     if (!handle)
     {
         // As rhi_add_terrain_packet: the face's indices, the region's render matrix.
+        // <plus> snow-far: rhi_terrain_face (the gate above already passed it)
+        RHITerrainFace terrain;
+        if (!rhi_terrain_face(face, terrain))
+        {
+            return 0;
+        }
         LLRHI::ShadowList::Row row;
-        row.vertex_buffer = vb->getGLBuffer();
-        row.index_buffer = vb->getGLIndices();
-        row.index_type = vb->getIndicesType();
-        row.first_index = (U32)face->getIndicesStart();
-        row.index_count = face->getIndicesCount();
-        row.position_offset = vb->getOffset(LLVertexBuffer::TYPE_VERTEX);
-        row.vertex_count = vb->getNumVerts();
-        row.index_total = vb->getNumIndices();
-        row.model = (const F32*)region->mRenderMatrix.mMatrix;
+        row.vertex_buffer = terrain.vertex_buffer;
+        row.index_buffer = terrain.index_buffer;
+        row.index_type = terrain.index_type;
+        row.first_index = terrain.first_index;
+        row.index_count = terrain.index_count;
+        row.position_offset = terrain.position_offset;
+        row.vertex_count = terrain.vertex_count;
+        row.index_total = terrain.index_total;
+        row.model = terrain.model;
+        // </plus>
         // A patch's extents may not hold all its vertices: no per-row test, the group's bounds decide.
         row.loose = true;
         row.pool = true;
@@ -17900,24 +18273,24 @@ namespace
     // As LLDrawPoolTerrain::drawLoop: the face's indices, the region's render matrix as model.
     void rhi_add_terrain_packet(std::vector<LLRHI::ShadowPacket>& packets, LLFace* face)
     {
-        LLVertexBuffer* vb = face ? face->getVertexBuffer() : nullptr;
-        LLDrawable* drawable = face ? face->getDrawable() : nullptr;
-        LLViewerRegion* region = drawable ? drawable->getRegion() : nullptr;
-        if (!vb || !region || !face->getIndicesCount() || !vb->getGLBuffer() || !vb->getGLIndices())
+        // <plus> snow-far: rhi_terrain_face
+        RHITerrainFace terrain;
+        if (!rhi_terrain_face(face, terrain))
         {
             return;
         }
         LLRHI::ShadowPacket p;
-        p.vertex_buffer = vb->getGLBuffer();
-        p.index_buffer = vb->getGLIndices();
-        p.index_type = vb->getIndicesType();
-        p.first_index = (U32)face->getIndicesStart();
-        p.index_count = face->getIndicesCount();
-        p.position_offset = vb->getOffset(LLVertexBuffer::TYPE_VERTEX);
-        p.vertex_count = vb->getNumVerts();
-        p.index_total = vb->getNumIndices();
+        p.vertex_buffer = terrain.vertex_buffer;
+        p.index_buffer = terrain.index_buffer;
+        p.index_type = terrain.index_type;
+        p.first_index = terrain.first_index;
+        p.index_count = terrain.index_count;
+        p.position_offset = terrain.position_offset;
+        p.vertex_count = terrain.vertex_count;
+        p.index_total = terrain.index_total;
         p.mode = LLRHI::ShadowPacket::MODE_OPAQUE;
-        p.model = (const F32*)region->mRenderMatrix.mMatrix;
+        p.model = terrain.model;
+        // </plus>
         rhi_push_packet(packets, p);
     }
 
@@ -18296,6 +18669,25 @@ bool LLPipeline::drawNativeShadowCasters(const glm::mat4& view, const glm::mat4&
     // The alpha types, after all the opaque ones (texture names: main thread only).
     auto alpha_types = [&](std::vector<Packet>& out)
     {
+        // <plus> research/431: the snow's map takes a masked batch only where its texture is wholly opaque, as opaque
+        if (plus::rain::overhead::snow::maskPass())
+        {
+            static const U32 snow_masks[] = {
+                LLRenderPass::PASS_ALPHA_MASK, LLRenderPass::PASS_FULLBRIGHT_ALPHA_MASK, LLRenderPass::PASS_NORMSPEC_MASK,
+                LLRenderPass::PASS_MATERIAL_ALPHA_MASK, LLRenderPass::PASS_SPECMAP_MASK, LLRenderPass::PASS_NORMMAP_MASK };
+            for (U32 type : snow_masks)
+            {
+                each(type, [&](LLDrawInfo* info)
+                {
+                    if (plus::rain::overhead::snow::maskOpaque(*info))
+                    {
+                        rhi_add_packet(out, info, Packet::MODE_OPAQUE, 0.f, false);
+                    }
+                });
+            }
+            return;
+        }
+        // </plus>
         // shadowAlphaMask: alpha masked (texture batches), alpha blended (dithered).
         for (U32 type = LLRenderPass::PASS_ALPHA_MASK; type <= (U32)LLRenderPass::PASS_ALPHA_MASK + (rigged ? 1u : 0u); ++type)
         {

@@ -232,6 +232,10 @@ namespace LLVKScene
         virtual ThreadDraws* beginThreadDraws(U32 /*pass*/, bool /*secondary*/) { return nullptr; }
         // The head's counters since the last call, for the scene's VKPerf line (empty: none).
         virtual std::string takeReport(U32 /*frames*/) { return std::string(); }
+        // fullbright-diag2 (research/419): what the texture layer holds of a texture number
+        // (its entry, its texture, the bindless table at `table_slot`), for the scene's
+        // diagTexture; reading only (false: not known). Main thread, under the tracker's lock.
+        virtual bool diagTexture(U32 /*ref*/, U32 /*table_slot*/, LLRHI::Scene::DiagTexture& /*out*/) { return false; }
     };
     void setBinder(Binder* binder);
 

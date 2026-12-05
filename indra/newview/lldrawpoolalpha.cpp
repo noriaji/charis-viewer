@@ -851,7 +851,11 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     {
         gGL.flush();    // nothing drawn before goes into the session
         const glm::mat4& projection = gGL.getProjectionMatrix();
-        hybrid = LLRHI::sOITHybrid && LLRHI::sOITWorld;     // latched for the session
+        // <plus> oit-auto (research/418): RenderOITMode 3 asks the backend whether the lists would run out of room
+        // (it reads the node counts that came back first, so it comes before sOITBegin)
+        hybrid = (LLRHI::sOITHybrid || (LLRHI::sOITAuto && LLRHI::sOITAutoHybrid && LLRHI::sOITAutoHybrid())) &&
+                 LLRHI::sOITWorld;     // latched for the session
+        // </plus>
         oit = LLRHI::sOITBegin(projection[2][2], projection[3][2], hybrid);
         hybrid = hybrid && oit;
         LLRHI::sOITPriority = 0;    // the GLTF scene and anything else outside the groups

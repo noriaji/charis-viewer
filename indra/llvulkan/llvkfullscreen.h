@@ -63,6 +63,8 @@ namespace LLVKFullscreen
     constexpr VkColorComponentFlags WRITE_RGBA = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                                  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 
+    constexpr VkColorComponentFlags WRITE_RGB = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+
     constexpr U32 MAX_IMAGES = 8;
     // Colour attachments a pass may write at once (a G-buffer; LLVKMirror::Target's colors).
     constexpr U32 MAX_COLORS = LLVKMirror::MAX_COLORS;

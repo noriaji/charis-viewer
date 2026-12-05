@@ -72,6 +72,7 @@
 #include "llhttpretrypolicy.h"
 #include "llsettingsvo.h"
 #include "llinventorylistener.h"
+#include "plus/loginfast/loginfast.h" // <plus> login inventory marks (research/410) </plus>
 #include "llviewerassetupload.h"
 
 LLInventoryListener sInventoryListener;
@@ -1223,6 +1224,7 @@ void create_inventory_item(
     }
 #endif
 
+    plus::loginfast::markCreateItemSent(parent_id.isNull()); // <plus> login inventory marks (research/410 A) </plus>
     LLMessageSystem* msg = gMessageSystem;
     msg->newMessageFast(_PREHASH_CreateInventoryItem);
     msg->nextBlock(_PREHASH_AgentData);

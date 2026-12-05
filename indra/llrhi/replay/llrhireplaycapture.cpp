@@ -28,6 +28,7 @@
 
 #include "fsyspath.h"
 #include "llrhi.h"
+#include "llrhiimmediate.h"
 #include "llrhireplayformat.h"
 #include "llstring.h"
 
@@ -55,10 +56,19 @@ namespace
     enum Stopping : U32 { STOP_NONE, STOP_COPY_OUT_OF_MEMORY, STOP_REFUSED };
     std::atomic<U32> sStopping{ STOP_NONE };
 
+    // The one place sActive changes: the immediate ring is off exactly while a capture records
+    // (its draws would bypass sDirectDraw's wrapper, and so the capture; llrhiimmediate.h), and
+    // comes back whichever way the capture ends (frame limit, size limit, copy failure, shutdown).
+    void set_active(bool active)
+    {
+        sActive.store(active, std::memory_order_relaxed);
+        LLRHI::sImmediateSuspended.store(active, std::memory_order_relaxed);
+    }
+
     // On a drawing thread: no more copies from now on, the first reason kept for the frame's end.
     void stop_from_draw(Stopping why)
     {
-        sActive.store(false, std::memory_order_relaxed);
+        set_active(false);
         U32 none = STOP_NONE;
         sStopping.compare_exchange_strong(none, why, std::memory_order_relaxed);
     }
@@ -174,7 +184,7 @@ namespace
             }
             sWriter.reset();
         }
-        sActive.store(false, std::memory_order_relaxed);
+        set_active(false);
     }
 
     // Caller holds sMutex: the writer refused a record (or a frame boundary), so the capture
@@ -311,9 +321,10 @@ namespace LLRHIReplayCapture
         sFramesLeft = (U32)frames;
         sSequence.store(0, std::memory_order_relaxed);
         wrap_direct_draw();
-        sActive.store(true, std::memory_order_relaxed);
+        set_active(true);
         LL_INFOS("ReplayCapture") << "research/271: capturing up to " << frames << " frame(s) (at most " << max_mb
-                                  << " MB) of LLRHI::sDirectDraw to " << path << LL_ENDL;
+                                  << " MB) of LLRHI::sDirectDraw to " << path
+                                  << " (the immediate ring is off meanwhile, so the UI's draws go through it)" << LL_ENDL;
     }
 
     void onFramePresented()

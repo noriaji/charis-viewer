@@ -157,13 +157,31 @@ namespace LLVKAttribPool
 
     // Research/198 5.5: the retained scene draws from numbers' places
     // without a draw by number going through place() (llvkscene.cpp).
+    // fullbright-diag3 fix (research/419): the arrays of a buffer, a bit per stream key, and whether
+    // the colour's key holds the glow array (DirectDraw::Attribute::colorFromGlow): those a place
+    // copied, and those a record reads (from LLRHI::SceneStreams). Two types, so streamsServed's
+    // sides cannot be swapped.
+    struct PlaceStreams
+    {
+        U32 keys = 0;
+        bool color_from_glow = false;
+    };
+    struct WantStreams
+    {
+        U32 keys = 0;
+        bool color_from_glow = false;
+    };
+
     // A number's place as it is now. copied: a bit per attribute location
     // (below 32) a draw can read from the place, through the attribute's
     // streamKey() and streamShift(). A bit L does not mean a stream (L, stride)
     // exists: with LLRHI::sVBSourceStreams TEXTURE_INDEX's bit is served by the
-    // positions' stream. Ask the stream of a fixed location only for a location
-    // whose attributes have no source. False: no place (none made
-    // yet, gone, or not copyable).
+    // positions' stream, and (fullbright-diag3 fix) the colour location's bit,
+    // when it reads the glow array, by the glow's stream. Ask the stream of a
+    // fixed location only for an array that is always under its own location
+    // (with the fix the colour's stream, key 6, holds the colour array only while
+    // the source streams are on). streams: the arrays copied (streamsServed).
+    // False: no place (none made yet, gone, or not copyable).
     struct NumberPlace
     {
         U32 chunk = 0;
@@ -176,7 +194,11 @@ namespace LLVKAttribPool
         // structure) is good for: the placement and the writes into it.
         U64 serial = 0;
         U32 writes = 0;
+        PlaceStreams streams;   // fullbright-diag3 fix (research/419): the arrays the place copied
     };
+    // fullbright-diag3 fix (research/419): whether a place's arrays serve those a record reads:
+    // every key copied and, for the colour's, the same array.
+    bool streamsServed(const NumberPlace& place, const WantStreams& want);
     bool numberPlace(U32 number, NumberPlace& out);
     // Draws take places by number this frame (numberPlace hands places out):
     // when it turns on, places made by verify's sample are handed out too,
@@ -191,6 +213,28 @@ namespace LLVKAttribPool
     void numberInterest(U32 number, bool on);
     // research/230 R2: moves whenever data is written into a place by number.
     U64 numberWriteSerial();
+    // fullbright-diag2 (research/419): LLRHI_SCENE_FULLBRIGHT_DIAG=1 (read once) keeps, beside
+    // each place by number, the order of its copies and writes, and notes GL writes into a
+    // buffer that came without the number's write just before them (LLVertexBuffer writes the
+    // number's place first, then GL). numberDiag: the number's place and whether one of its
+    // buffers was written that way after the place last took its bytes (it may hold old ones).
+    struct NumberDiag
+    {
+        bool placed = false;
+        U32 vertex_buffer = 0, index_buffer = 0;    // GL names
+        bool vertices_written_unseen = false;
+        bool indices_written_unseen = false;
+        bool overflow = false;      // too many buffers written that way to keep track of (unknown)
+        U32 copied_count = 0;
+        U32 writes = 0;
+    };
+    bool numberDiag(U32 number, NumberDiag& out);
+    // fullbright-diag3 (research/419, sDiag only): the numbers whose places' drops are told in a
+    // line each ("[fbdiag] drop": the reason, what differed, the draw that dropped it and the
+    // number's other draws of that frame, with what the viewer was drawing, LLRHI::sDiagDrawContext);
+    // the drops of every number are counted by reason (diagDropReport). Main thread.
+    void diagWatch(const U32* numbers, U32 count);
+    std::string diagDropReport();
     // While the scene draws: the places of numbers with interest are not
     // dropped for being idle (the scene's draws do not go through place()),
     // and after sceneDrew in a frame a write to such a place moves it first,

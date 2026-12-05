@@ -50,6 +50,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus.h"
+#include "plus/physlight/physlight.h"
 
 #include "volumetric.h"
 
@@ -397,6 +398,7 @@ namespace
         {
             color = linearColor3(diffuse);
         }
+        color *= (F32)plus::physlight::lightFactor(sun); // physlight (research/416): the world's light is times its factor (1 when not in use)
         if (plus::isNoPost())
         {
             const F32 ceiling = classic ? CLASSIC_LIGHT_CEILING : NO_POST_LIGHT_CEILING;
@@ -461,7 +463,8 @@ namespace
         const LLColor3 blue_density = sky.getBlueDensity();
         const F32 haze_density = sky.getHazeDensity();
         const F32 density_multiplier = sky.getDensityMultiplier();
-        const LLColor3 light = sun ? sky.getSunlightColor() : sky.getMoonlightColor() * SKY_MOONLIGHT_SCALE;
+        // physlight (research/416 s29): the sky's colours stay the classic sRGB ones, as skyF.glsl has them; the factor multiplies the screen's light below (scene_scale, sky_scale)
+        const LLColor3 light = (sun ? sky.getSunlightColor() : sky.getMoonlightColor() * SKY_MOONLIGHT_SCALE);
         const F32 max_y = sky.getMaxY();
         const LLColor3 blue_horizon = sky.getBlueHorizon();
         const F32 haze_horizon = sky.getHazeHorizon();
@@ -586,7 +589,8 @@ namespace
         light.light_up = shadow.to_light[2];
         // The scene's haze to the screen's light as hazeF.glsl takes it (plus/skyscreen's sky_hdr_scale), the sky's
         // as softenLightF.glsl does (times 1.1 under a classic sky).
-        light.scene_scale = plus::skyscreen::current(sky.get()).hdr_scale;
+        // physlight (research/416 s29): the screen's light is times the main light's factor after the sRGB is made linear (softenLightF, hazeF: plus_light_factors; 1 when not in use)
+        light.scene_scale = plus::skyscreen::current(sky.get()).hdr_scale * (F32)plus::physlight::lightFactor(sun);
         light.sky_scale = light.scene_scale * (plus::isClassicSky(sky.get()) ? CLASSIC_SKY_FINAL_SCALE : 1.f);
         // The haze is lit at most as skyF.glsl lets the sky be bright or, under the "no post" tone mapping (the
         // screen clamped to 1), to white: past that its light would only be clamped away.

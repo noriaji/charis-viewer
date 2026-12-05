@@ -111,7 +111,7 @@ namespace
         { "RenderShadowDetail", true, 0, 2 },
         { "RenderReflectionProbeDetail", true, -1, 2 },
         { "RenderReflectionProbeLevel", true, 0, 3 },
-        { "RenderOITMode", true, 0, 2 },
+        { "RenderOITMode", true, 0, 3 },
         { "RenderVolumeLODFactor", true, 0.5, 8 },
         { "RenderTerrainDetail", true, 0, 1 },
         { "RenderTerrainLODFactor", true, 1, 8 },
@@ -233,6 +233,8 @@ namespace
                                             // user's own lists
                                             "PlusUpdateCheck", "PlusSend", "PlusRadarReport", "PlusKeywords",
                                             "PlusProtectedFolders", "PlusOutfitOpenFolders",
+                                            // the media packs (plugin DLLs fetched on the user's say-so): whether they are asked about, never set remotely
+                                            "PlusMediaPack",
                                             // RLVa: remote scripted viewer controls are switched on by the user, never through the server
                                             "RestrainedLove", "RLVa",
                                             // appearance requests to the server, plugin watchdogs, forced failures

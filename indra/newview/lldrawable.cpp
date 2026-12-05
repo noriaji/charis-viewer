@@ -58,6 +58,7 @@
 #include "plus/activecensus/activecensus.h" // <plus> research/180 10.12 R0 </plus>
 #include "lllocallights.h" // <plus> research/203 (was plus/lightsmemo, research/187 N1) </plus>
 #include "llgraywire.h" // <plus> research/243 </plus>
+#include "plus/snow/snow.h" // <plus> research/431: the snow's map hears of bridged linksets that move or go </plus>
 
 const F32 MIN_INTERPOLATE_DISTANCE_SQUARED = 0.001f * 0.001f;
 const F32 MAX_INTERPOLATE_DISTANCE_SQUARED = 10.f * 10.f;
@@ -210,6 +211,7 @@ void LLDrawable::markDead()
 
     if (mSpatialBridge)
     {
+        plus::snow::countBridgeKill(getSpatialBridge()); // <plus> research/431: a bridged linkset in the snow's map goes </plus>
         mSpatialBridge->markDead();
         mSpatialBridge = NULL;
     }
@@ -751,6 +753,7 @@ F32 LLDrawable::updateXform(bool undamped)
         }
     }
 
+    plus::snow::countXform(this, old_pos, target_pos, old_rot, target_rot, old_scale, target_scale); // <plus> research/431 section 8: a part of a bridged linkset moved, turned or was scaled </plus>
     if (mSpatialBridge)
     {
         gPipeline.markMoved(mSpatialBridge, false);

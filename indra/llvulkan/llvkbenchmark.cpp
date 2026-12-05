@@ -444,6 +444,7 @@ void main()
     }
 }
 
+// bench-skip (research/413 A): a change to what this benchmark draws or times raises LLVKBenchmark::BENCH_VERSION (llvkbenchmark.h).
 F32 LLVKBenchmark::memoryBandwidth(std::string (*sensors)())
 {
     LLVKDevice& device = LLVKDevice::instance();

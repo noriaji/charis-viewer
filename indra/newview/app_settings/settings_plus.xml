@@ -581,6 +581,28 @@
     <key>Value</key>
     <real>0.4</real>
   </map>
+  <key>PlusWetPuddleReflect</key>
+  <map>
+    <key>Comment</key>
+    <string>Wet look (PlusWetLook): how clearly the puddles mirror what is around them, 0 (as before) to 1: the ground under the water goes darker and materials without PBR mirror more. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.3</real>
+  </map>
+  <key>PlusWetPuddleWobble</key>
+  <map>
+    <key>Comment</key>
+    <string>Wet look (PlusWetLook): how much the puddles' surface wobbles, 0 (flat water with rain rings only) to 1; what they mirror wobbles with it. A little when calm, more in heavier rain. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.0</real>
+  </map>
   <key>PlusWetAvatars</key>
   <map>
     <key>Comment</key>
@@ -608,7 +630,7 @@
   <key>PlusWeatherAllowParcel</key>
   <map>
     <key>Comment</key>
-    <string>Take the weather other people write into their parcels: a [slwx rain=.. snow=.. wind=..@.. gust=..] tag in the description of the parcel you stand in makes it rain, snow and blow here, the same for everybody who reads it (Slipstream's format). Nothing is sent. It is used only while the viewer's own rain and snow (PlusRain, PlusSnow) are both off; the parcel's wind then drives the rain and snow. Vulkan only; needs HDR (RenderHDREnabled), as the rain does.</string>
+    <string>Take the weather other people write into their parcels: a [slwx rain=.. snow=.. wind=..@.. gust=..] tag in the description of the parcel you stand in makes it rain, snow and blow here, the same for everybody who reads it (Slipstream's format). Nothing is sent. It is used only while the viewer's own rain and snow (PlusRain, PlusSnow) are both off; the parcel's wind then drives the rain and snow. The same switch also lets the sky's light levels (the illuminances of PlusPhysicalLight) that come with other people's land be used. Vulkan only; needs HDR (RenderHDREnabled), as the rain does.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -619,7 +641,7 @@
   <key>PlusSkyWeather</key>
   <map>
     <key>Comment</key>
-    <string>Use the weather saved in a sky or a day cycle (its Weather tab): the rain, snow and wind it carries are used while that sky is on. Off: a weather inside a sky is ignored. It is used only while the viewer's own rain and snow (PlusRain, PlusSnow) are both off, and it comes ahead of a parcel's [slwx ...] tag. A weather that came with a parcel's, a region's or a script's environment is marked when it arrives, and the mark stays on every copy of it (the photo mode's sun, the personal environment window, an edit window, a day cycle saved in the inventory): such a weather is used only while PlusWeatherAllowParcel is on, however it got to your own environment (also after a log-in with EnvironmentPersistAcrossLogin on: a sky or day cycle with a weather is saved whole, not by its asset ID, so that what comes back is what was there; one with no name is not kept, and the land's environment comes back). Skies without a weather are not touched. Vulkan only; needs HDR (RenderHDREnabled), as the rain does.</string>
+    <string>Use the weather saved in a sky or a day cycle (its Weather tab): the rain, snow and wind it carries are used while that sky is on. Off: a weather inside a sky is ignored. It is used only while the viewer's own rain and snow (PlusRain, PlusSnow) are both off, and it comes ahead of a parcel's [slwx ...] tag. A weather that came with a parcel's, a region's or a script's environment is marked when it arrives, and the mark stays on every copy of it (the photo mode's sun, the personal environment window, an edit window, a day cycle saved in the inventory): such a weather is used only while PlusWeatherAllowParcel is on, however it got to your own environment (also after a log-in with EnvironmentPersistAcrossLogin on: a sky or day cycle with a weather is saved whole, not by its asset ID, so that what comes back is what was there; one with no name is not kept, and the land's environment comes back). Skies without a weather are not touched. The same switch also lets the sky's light levels (the illuminances of PlusPhysicalLight) that come with other people's land be used. Vulkan only; needs HDR (RenderHDREnabled), as the rain does.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -697,7 +719,7 @@
   <key>PlusRainEaves</key>
   <map>
     <key>Comment</key>
-    <string>Rain (PlusRain): water drips off the edges of roofs, hanging and then falling from the eaves (found where the overhead depth map steps by a couple of meters, so a roof against the ground or a lower roof). Heavier rain drips more. Not while it snows. Vulkan only. A few fetches of the depth map per pixel (a fraction of a millisecond) while it rains.</string>
+    <string>Rain (PlusRain): water drips off the edges of roofs, hanging and then falling from the eaves (found where the overhead depth map steps by a couple of meters, so a roof against the ground or a lower roof). Heavier rain drips more. Not while it snows. Vulkan only. A few fetches of the depth map per pixel (a fraction of a millisecond) while it rains. A matter of taste: the graphics quality levels leave it as it is (research/432).</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -742,7 +764,7 @@
   <key>PlusSnowAccumulate</key>
   <map>
     <key>Comment</key>
-    <string>Whether snow lies at all: off, none lies (the snow lying is cleared at once and falling snow lays none; PlusSnowGround is kept but has no effect); on, PlusSnowGround and falling snow (PlusSnow) lay it as usual. Vulkan only.</string>
+    <string>Whether snow lies at all: off, none lies (the snow lying is cleared at once and falling snow lays none; PlusSnowGround is kept but has no effect); on, PlusSnowGround and falling snow (PlusSnow) lay it as usual. A matter of taste: the graphics quality levels leave it as it is (research/432). Vulkan only.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -760,6 +782,72 @@
     <string>F32</string>
     <key>Value</key>
     <real>0</real>
+  </map>
+  <key>PlusSnowGlint</key>
+  <map>
+    <key>Comment</key>
+    <string>How strongly the lying snow glints (0 none, 1 the default, up to 2): small, sharp, white points where the light, a grain of the snow and the eye line up; they change as you move. They are light added after the lighting (the sun's, or the moon's; none in shadow), not a change of the snow's colour or material; they stay out of shadow only while shadows are on. No effect without snow lying, and not on a surface seen at a grazing angle or far away. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1</real>
+  </map>
+  <key>PlusSnowGlintDensity</key>
+  <map>
+    <key>Comment</key>
+    <string>How many glints the lying snow has (0.5 half as many to 2 twice as many; 1 the default): the glints' finest grains are 5 to 10 pixels apart on the screen at 1 (3.5 to 7 at 2, 7 to 14 at 0.5). No effect while PlusSnowGlint is 0. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1</real>
+  </map>
+  <key>PlusSnowHeight</key>
+  <map>
+    <key>Comment</key>
+    <string>How high the lying snow piles up, in metres (0 to 1): a layer of snow really lies about that high around the camera, a little more or less from place to place (within about 15 %; thinner on steep slopes; on roofs, floors and the like, wider than about 40 cm, only with PlusSnowOnObjects; within about 26 m; further off, on walls and on what is narrower the snow is painted on). 0 stops the layer (the painted snow stays). Needs snow lying (PlusSnowGround or falling snow with PlusSnowAccumulate). The environment variable LLRHI_SNOW_HEIGHT overrides it. Vulkan only. 0 (off) by default: not public yet.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.0</real>
+  </map>
+  <key>PlusSnowFootprints</key>
+  <map>
+    <key>Comment</key>
+    <string>Whether the footprints stay in the snow (research/424): a foot that stands leaves its print when it lifts; the print stays where it was made (drawn up to about 15 m from the camera, the nearest 96 of the last 512 prints) until falling snow fills it (a strong snowfall in about a minute, light in about four) or the snow melts; the foot's dent under it as before. Stage 1: only about 96 prints near the camera are drawn, so the trail is short; off by default. Needs PlusSnowHeight and snow lying. The environment variable LLRHI_SNOW_TRAIL=0 turns it off; LLRHI_SNOW_TRAIL_PLANT and LLRHI_SNOW_TRAIL_RELEASE (mm/s) tune when a foot counts as standing and as lifting. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusSnowOnObjects</key>
+  <map>
+    <key>Comment</key>
+    <string>Whether the layer of snow (PlusSnowHeight) also lies on roofs, floors, tables and the like (wider than about 40 cm) as on the ground: on by default (turn it off if it looks wrong), off: the layer lies on the ground only and what stands on it shows the painted snow. Still being made (research/429): by low things on hills of 25 degrees or more, a little ground may show beside them, mostly further off than about 16 m, now and then from about 8 m. Needs PlusSnowHeight and snow lying. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusSnowVolume</key>
+  <map>
+    <key>Comment</key>
+    <string>Draws the layer of snow (PlusSnowHeight) as columns of snow by rays instead of the mesh of cells (research/430): the snow stands full to the last pixel of a roof's rim and a box's corner, on the ground, near and far (the rim is a right angle, in steps of 9.4 cm). On by default; its GPU time is not measured yet (turn it off if it looks wrong or costs too much: the mesh of cells is drawn instead). Needs PlusSnowHeight and snow lying. The environment variable LLRHI_SNOW_RAY overrides it for a test: 0 the mesh, 1..4 the columns in boxes of that side. Vulkan only.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
   </map>
   <!-- volumetric (sun shafts: light scattered by the air past the shadows; Vulkan only) -->
   <key>PlusVolumetric</key>
@@ -1539,6 +1627,40 @@
     <key>Value</key>
     <integer>1</integer>
   </map>
+  <!-- pointshadow (shadows for point lights; research/188) -->
+  <key>PlusPointShadows</key>
+  <map>
+    <key>Comment</key>
+    <string>Shadows for point lights (the lights without a direction: lamps, candles, glowing signs; the official viewer lets their light through walls and everything else). 0: off (the official lights). 1 or 2 (more is held back until the shadows are kept between frames): the number of point lights that cast shadows, picked by how big and bright they look from the camera (a light worn on an avatar and projectors are not counted; the others still shine through walls); each costs six shadow images and a draw of the casters around it every frame. Needs the shadow setting "Sun/Moon + Projectors" (RenderShadowDetail 2). Within PlusPointShadowNear of the light (and never less than half the size of its own prim plus 5 cm) nothing casts a shadow and nothing is shadowed, so a bulb inside a shade is not left dark; the cost is that light still leaks through a wall closer to the lamp than that (a big lamp: a wider leak). A light whose own prim is that big around it (more than 0.6 of the light's radius, less 5 cm) gets no shadow. A shade that is a separate, opaque prim farther out still blocks the light.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusPointShadowRes</key>
+  <map>
+    <key>Comment</key>
+    <string>Size of one point light shadow map face in texels (256, 512 or 1024; a value in between takes the nearest). Six faces per shadowed light, 4 bytes a texel at most: 1024 with 2 lights is about 48 MB. Used with PlusPointShadows.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>512</integer>
+  </map>
+  <key>PlusPointShadowNear</key>
+  <map>
+    <key>Comment</key>
+    <string>Distance in metres around a shadowed point light inside which nothing casts a shadow and no surface is shadowed (0.1 to 2; never less than half the size of the light's own prim plus 5 cm). Raise it for fittings (a lantern frame, a shade made of other prims) that would otherwise leave the light dark: a shade of see-through (alpha-tested) texture counts as solid. Used with PlusPointShadows.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.4</real>
+  </map>
   <key>PlusShadowNormalOffset</key>
   <map>
     <key>Comment</key>
@@ -1792,49 +1914,61 @@
     <key>Value</key>
     <integer>0</integer>
   </map>
-  <key>PlusOcean</key>
+  <!-- ocean swell (plus/sea; research/402 stage 1) -->
+  <key>PlusSeaSwell</key>
   <map>
     <key>Comment</key>
-    <string>Ocean (retired 2026-10-31, off): white edges where the water is shallow, and waves that come in toward the shore on the sea (open water; ponds get only a thin edge). Shown on the water seen from above. No longer in the photo tools or the quality levels, and not kept between starts: an older value in settings.xml goes back to off at the next start, and presets do not set it. Debug Settings can still turn it on for one session.</string>
+    <string>Ocean swell: long, slow waves that roll over the water, on every water seen from above (an FFT sea baked once into two looping tiles; about 22 MB of video memory). Added to the water's own waves, which keep the EEP water's look. Off draws the water as it was. Turning it on or off remakes the water's shader.</string>
     <key>Persist</key>
-    <integer>0</integer>
-    <key>Type</key>
-    <string>Boolean</string>
-    <key>Value</key>
-    <integer>0</integer>
-  </map>
-  <key>PlusOceanFoamSkip</key>
-  <map>
-    <key>Comment</key>
-    <string>Development: the water shader skips the shore foam where it would be exactly nothing (30 m or more from the shore, or neither sea nor pond); the same pixels, less work on open water (research/125 #20). Off computes it everywhere, for comparing.</string>
-    <key>Persist</key>
-    <integer>0</integer>
-    <key>Type</key>
-    <string>Boolean</string>
-    <key>Value</key>
     <integer>1</integer>
-  </map>
-  <key>PlusOceanSkipDryField</key>
-  <map>
-    <key>Comment</key>
-    <string>Development: no shore field is made for a square with no water in it (it would draw no foam anywhere; the same pixels, a shorter pause; research/125 #12). Off makes it anyway, for comparing.</string>
-    <key>Persist</key>
-    <integer>0</integer>
     <key>Type</key>
     <string>Boolean</string>
     <key>Value</key>
-    <integer>1</integer>
+    <integer>0</integer>
   </map>
-  <key>PlusOceanMinArea</key>
+  <key>PlusSeaSwellStrength</key>
   <map>
     <key>Comment</key>
-    <string>Ocean: the smallest body of water (square meters) that counts as sea and gets waves. A quarter of it is enough where the water goes on past the loaded terrain. Smaller water is a pond: a thin edge only. Takes effect when the shore field is next made.</string>
+    <string>Ocean swell: how steep the waves are (0 to 2; 0.7 is a calm sea, 1 a livelier one). Follows the EEP water's normal scale: a water set quiet gets a quiet swell. More strength brings more whitecaps too.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
     <string>F32</string>
     <key>Value</key>
-    <real>40000.0</real>
+    <real>0.7</real>
+  </map>
+  <key>PlusSeaSwellScale</key>
+  <map>
+    <key>Comment</key>
+    <string>Ocean swell: how long the waves are (0.5 to 2 times; the bigger, the slower). 1 is waves up to 256 m long.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1.0</real>
+  </map>
+  <key>PlusSeaWhitecaps</key>
+  <map>
+    <key>Comment</key>
+    <string>Ocean swell: how much white shows where the crests break (0 to 1; 0 none). Needs the swell on and the transparent water.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.3</real>
+  </map>
+  <key>PlusSeaDebug</key>
+  <map>
+    <key>Comment</key>
+    <string>Ocean swell, development: 0 normal, 1 the swell's slopes as colours (grey: none, so the swell is not reaching the water), 2 the foam source as black and white. Not kept between starts.</string>
+    <key>Persist</key>
+    <integer>0</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>0</integer>
   </map>
   <!-- focus lock (the depth of field follows a face; research/218) -->
   <key>PlusFocusMode</key>
@@ -2338,6 +2472,31 @@
     <key>Value</key>
     <string></string>
   </map>
+  <!-- favoriteswindow: the favorites window (plus/favoriteswindow) -->
+  <key>PlusFavoritesShowFolders</key>
+  <map>
+    <key>Comment</key>
+    <string>The favorites window shows the marked folders as a tree with what is inside them (as the inventory's Favorites tab does). Off: one flat list of everything marked.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusFavoritesOpenFolders</key>
+  <map>
+    <key>Comment</key>
+    <string>The folders that are open in the favorites window's tree: their ids, one space between, the oldest first (at most 100; the oldest is forgotten for a new one). Written by the window; of the account (the folders are its own).</string>
+    <key>PerAccount</key>
+    <integer>1</integer>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>String</string>
+    <key>Value</key>
+    <string></string>
+  </map>
   <key>PlusNudgeStepCm</key>
   <map>
     <key>Comment</key>
@@ -2651,6 +2810,50 @@
     <key>Value</key>
     <real>0.0</real>
   </map>
+  <key>PlusGPUBenchmarkReuse</key>
+  <map>
+    <key>Comment</key>
+    <string>Start without the GPU benchmark (about 0.6 seconds) when the last result is still good: same GPU, driver and benchmark, two measurements in a row agreed, not older than 60 days, and this start is not after trouble (the last start stopped while setting up graphics, hardware probing is set for this start, or safe mode). Off: measure at every start.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusGPUBenchmarkKey</key>
+  <map>
+    <key>Comment</key>
+    <string>What PlusGPUBenchmarkGBps was measured on: the benchmark version, the GPU and its driver. A different one measures again.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>String</string>
+    <key>Value</key>
+    <string />
+  </map>
+  <key>PlusGPUBenchmarkAt</key>
+  <map>
+    <key>Comment</key>
+    <string>When PlusGPUBenchmarkGBps was last measured (seconds, UTC). Older than 60 days measures again.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusGPUBenchmarkConfirmed</key>
+  <map>
+    <key>Comment</key>
+    <string>How many measurements in a row on this key agreed within 8 percent (2 or more: the result is kept for the next starts).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
   <key>PlusGPUBenchmarkVulkanScaleNVIDIA</key>
   <map>
     <key>Comment</key>
@@ -2907,6 +3110,29 @@
     <string>F32</string>
     <key>Value</key>
     <real>60.0</real>
+  </map>
+  <!-- mediapack: the browser and music/video plugins as packs fetched on the user's say-so (research/415) -->
+  <key>PlusMediaPackConsent</key>
+  <map>
+    <key>Comment</key>
+    <string>Media packs (the browser, and music and video; they are not shipped with the viewer): 0 = ask at every start while a pack is missing (the default; a small band on the login screen that never blocks it), 1 = get a missing pack without asking (a pack for a newer plugin version is still asked about, with its size), 2 = never ask (the packs can still be got from the Charis settings and from the note in a window that needs the browser). Nothing is downloaded until a pack is asked for.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusMediaPackDeclineCount</key>
+  <map>
+    <key>Comment</key>
+    <string>Media packs: how many times in a row the user chose "not now" (reset when a pack is installed). After the fifth the band offers "do not ask again".</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>0</integer>
   </map>
   <!-- selffirst: the agent's own avatar first after login (research/122) -->
   <key>PlusSelfFirstLog</key>
@@ -3850,7 +4076,7 @@
   <key>PlusOutfitOpenFolders</key>
   <map>
     <key>Comment</key>
-    <string>Outfits window, My Outfits: the UUIDs of the folders that are open in the hierarchical list (Show folders). Kept per account across restarts. Folders that no longer exist or were moved out of My Outfits are dropped once the whole inventory has loaded. Edited through the viewer only: a change made in Debug Settings or by importing settings is not picked up by the open list and is overwritten at its next click on a folder.</string>
+    <string>Outfits window, My Outfits: the UUIDs of the folders that are open in the hierarchical list (the folder hierarchy button next to the sort button). Kept per account across restarts. Folders that no longer exist or were moved out of My Outfits are dropped once the whole inventory has loaded. Edited through the viewer only: a change made in Debug Settings or by importing settings is not picked up by the open list and is overwritten at its next click on a folder.</string>
     <key>PerAccount</key>
     <integer>1</integer>
     <key>Persist</key>
@@ -4120,6 +4346,51 @@
     <key>Value</key>
     <integer>1</integer>
   </map>
+  <!-- invthumbtip: picture tooltips of inventory folders and items (FS port) -->
+  <key>FSShowInventoryThumbnailTooltips</key>
+  <map>
+    <key>Comment</key>
+    <string>Shows the picture registered for an inventory folder or item as a tooltip when the mouse rests on it (Firestorm's setting).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>FSInventoryThumbnailTooltipsDelay</key>
+  <map>
+    <key>Comment</key>
+    <string>Seconds the mouse rests on an inventory folder or item before its picture tooltip shows (Firestorm's setting).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.7</real>
+  </map>
+  <key>PlusInvFolderFirstImageTip</key>
+  <map>
+    <key>Comment</key>
+    <string>A folder with no registered picture shows the first texture in it (by name; a link counts as its texture) in the picture tooltip. Needs FSShowInventoryThumbnailTooltips.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusInvGalleryFolderPicture</key>
+  <map>
+    <key>Comment</key>
+    <string>In the inventory's large icons (gallery) view, a folder that has a picture (its registered one, else the first texture in it) is drawn as a simple folder with the whole picture inside it. Off: the official rule (a registered picture, or the one texture of an outfit), filling the tile as for an image alone.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
   <key>PlusInvFolderIcons</key>
   <map>
     <key>Comment</key>
@@ -4293,7 +4564,7 @@
   <key>PlusExitWatchdog</key>
   <map>
     <key>Comment</key>
-    <string>Exit watchdog (research/292): after the viewer has finished closing (settings and caches saved, "Goodbye!" logged), a small thread waits; if the process is still alive after PlusExitWatchdogSeconds, it writes the live threads and child processes to exit-watchdog.log (in the log folder) and ends the process. Also logs the thread and child process counts at the end of the exit (lines starting with ExitWatch). A normal exit never reaches the time-out; with a debugger or Tracy attached the report is written but the process is left alone. Off: nothing is started and nothing is logged (read once when the cleanup begins).</string>
+    <string>Exit watchdog (research/292): after the viewer has finished closing (settings and caches saved, "Goodbye!" logged), a small thread waits; if the process is still alive after PlusExitWatchdogSeconds, it writes the live threads and child processes to exit-watchdog.log (in the log folder) and ends the process. Also logs the thread and child process counts at the end of the exit (lines starting with ExitWatch). A normal exit never reaches the time-out; with a debugger or Tracy attached the report is written but the process is left alone. Since research/425 the same thread is also the exit guard of the fast exit: it is armed when the window is hidden for the exit (the deadline is 45 seconds from then), moved to 45 seconds from the start of the fast exit's saves and, after the saves, to PlusExitWatchdogSeconds + 2 seconds from then, never earlier: each stretch (from the window being hidden, from the start of the fast exit or of the official cleanup, and from the saved settings) has its own 45 seconds, so an exit that advances from one stretch to the next is not cut, one that stands still in a stretch (a stuck graphics driver, a wait that never returns) is ended and logged. Off (read when the exit begins): nothing is started and nothing is logged, except when a present did not return within 500 ms as the window was hidden (the case the guard is there for). It ends a stuck exit that does not try to end; a present that never leaves the graphics driver can still leave the process as a zombie after it is ended.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -4304,7 +4575,7 @@
   <key>PlusExitWatchdogSeconds</key>
   <map>
     <key>Comment</key>
-    <string>Seconds the exit watchdog waits after the viewer has finished closing before it ends the process (3 to 120). See PlusExitWatchdog.</string>
+    <string>Seconds the exit watchdog waits after the viewer has finished closing (the settings and caches saved) before it ends the process, plus 2 seconds (3 to 120). The deadline is never earlier than the exit guard's (45 seconds from the start of the fast exit), so a short value does not cut an exit that is still saving. See PlusExitWatchdog.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -4385,7 +4656,7 @@
   <key>PlusRainWetAll</key>
   <map>
     <key>Comment</key>
-    <string>Rain (PlusRain) wets what it falls on: while it rains, everything open to the sky (the ground, roofs, walls, objects, avatars) looks wet through the wet look, whatever PlusWetLook says: darker, glossier, puddles filling on level ground (PlusWetPuddles); a drizzle a little, a downpour all over. It builds up over seconds and dries over a few minutes after the rain stops. Places under a roof stay dry. Costs the wet look's GPU time (about half a millisecond) while it rains and until things have dried. Vulkan only.</string>
+    <string>Rain (PlusRain) wets what it falls on: while it rains, everything open to the sky (the ground, roofs, walls, objects, avatars) looks wet through the wet look, whatever PlusWetLook says: darker, glossier, puddles filling on level ground (PlusWetPuddles); a drizzle a little, a downpour all over. It builds up over seconds and dries over a few minutes after the rain stops. Places under a roof stay dry. Costs the wet look's GPU time (about half a millisecond) while it rains and until things have dried. A matter of taste: the graphics quality levels leave it as it is (research/432). Vulkan only.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -5186,6 +5457,17 @@
     <string>Boolean</string>
     <key>Value</key>
     <integer>1</integer>
+  </map>
+  <key>PlusInvExplorerCenterThumbs</key>
+  <map>
+    <key>Comment</key>
+    <string>Inventory window, three columns (PlusInvExplorerColumns): the view-mode button switches only the center column to the thumbnails (pictures above, the other objects below) instead of the whole window. Set by that button, kept for the next session. A window without the center column still switches as a whole.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
   </map>
   <key>PlusInvExplorerColumnsWidth</key>
   <map>
@@ -6031,6 +6313,18 @@
     <key>Value</key>
     <integer>4</integer>
   </map>
+  <!-- toolbar context menu: "Locked" (lltoolbar / lltoolbarview, Firestorm's LockToolbars) -->
+  <key>LockToolbars</key>
+  <map>
+    <key>Comment</key>
+    <string>Lock the toolbars: their buttons cannot be moved, added or removed (dragging, the Toolbar buttons window, Remove this button, Clear all toolbars, Restore defaults). Right-click menu of a toolbar, "Locked".</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
   <!-- chat bar at the bottom left (plus/chatbar, research/334; Firestorm's chat bar) -->
   <key>PlusShowChatBar</key>
   <map>
@@ -6254,6 +6548,251 @@
     <string>S32</string>
     <key>Value</key>
     <integer>0</integer>
+  </map>
+  <!-- the rain's sound (plus/rainaudio, research/400): synthesised at start, 3D, shut out by roofs and walls -->
+  <key>PlusRainSound</key>
+  <map>
+    <key>Comment</key>
+    <string>The sound of rain while it rains (the viewer's own rain, a parcel's or the sky's weather): the rain on the ground, on a roof over you, through openings, and drops. Heard as ambient sound: the Ambient volume and its mute apply.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusRainSoundVolume</key>
+  <map>
+    <key>Comment</key>
+    <string>The rain sound's volume (PlusRainSound), 0 to 1.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.7</real>
+  </map>
+  <key>PlusRainSoundOcclusion</key>
+  <map>
+    <key>Comment</key>
+    <string>The rain sound is shut out by what is around you (PlusRainSound): under a roof it is muffled and becomes the drumming on the roof, through a window or door you hear the rain outside from that side. Off: always the sound of the open air.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusRainSoundIndoorHF</key>
+  <map>
+    <key>Comment</key>
+    <string>Rain sound tuning (hidden): how much of the high tones of the rain on the ground is left under a roof, 0.02 (muffled) to 1 (not muffled). Without the audio effects extension only the volume changes.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.45</real>
+  </map>
+  <key>PlusRainSoundFloorGain</key>
+  <map>
+    <key>Comment</key>
+    <string>Rain sound tuning (hidden): the volume of the rain on the ground against the rest, 0 to 2.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1.0</real>
+  </map>
+  <key>PlusRainSoundRoofGain</key>
+  <map>
+    <key>Comment</key>
+    <string>Rain sound tuning (hidden): the volume of the drumming on a roof against the rest, 0 to 2.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.0</real>
+  </map>
+  <key>PlusRainSoundDropRate</key>
+  <map>
+    <key>Comment</key>
+    <string>Rain sound tuning (hidden): how often single drops (the pitched "plink" sounds) are heard near the ground, 0 (never, default) to 2.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.0</real>
+  </map>
+  <key>PlusLightning</key>
+  <map>
+    <key>Comment</key>
+    <string>Lightning in rain (research/401): 0 off, 1 distant only (far flashes and rumbles), 2 standard, 3 fierce. It comes only while it rains at level 2 or more (rain, downpour: the settings, a parcel or the sky), about every 90 s in rain and 25 s in a downpour (standard), at random for each viewer. Not while the world is frozen.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>S32</string>
+    <key>Value</key>
+    <integer>2</integer>
+  </map>
+  <key>PlusLightningFlash</key>
+  <map>
+    <key>Comment</key>
+    <string>How bright the lightning flashes the sky, the clouds and (a little) the scene are, 0 to 1. 0 makes no flash (the thunder stays). The flash is capped, makes at most 3 flashes a second, and is held back by day.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.6</real>
+  </map>
+  <key>PlusLightningVolume</key>
+  <map>
+    <key>Comment</key>
+    <string>How loud the thunder is, 0 to 1 (times the ambient volume; 0 makes none).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.8</real>
+  </map>
+  <key>PlusLightningInPhoto</key>
+  <map>
+    <key>Comment</key>
+    <string>Lightning flashes also while the photo screen or the poser is open (the photo tools window alone does not stop it). Off: none then (a flash must not spoil a shot being set up).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusInvLoginGuard</key>
+  <map>
+    <key>Comment</key>
+    <string>Login: until the inventory's first change notification (the one that comes once the system folders are ready), the inventory observers are not told of changes, so nothing acts on an inventory that is not ready; the friend folders' synchronisation and the marketplace listings folder wait for that notification and then run once; a wait of over 30 s for the system folders is warned of once in the log. Meant to stop the warning "Inventory is not usable; can't create requested category" and calling cards made without a folder at the login of a large inventory. Read at the login button. Off: all as the official viewer.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusLoginInvIdleViews</key>
+  <map>
+    <key>Comment</key>
+    <string>Login: the inventory panels' views (the inventory window's All, Recent and Worn, and any other inventory panel) are built a little at a time while the world loads, instead of all at once before the login curtain goes (which takes about a second and a half with a large inventory). Changes that arrive while a panel is still being built (background fetch, outfit, received items) are applied to what is built, or kept and applied when it is done. Read when a panel starts building (and again when it starts to build its views). Off: as the official viewer.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusInvViewsVerify</key>
+  <map>
+    <key>Comment</key>
+    <string>Diagnostics: when an inventory panel has built its views (whether PlusLoginInvIdleViews is on or off), compare each folder view's number of children with the number the inventory has, and write one line in the log (counts only, no names). For checking that no change was lost while the window was being built.</string>
+    <key>Persist</key>
+    <integer>0</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <!-- startup (research/414 §3): switches of the faster start. Not in the quality levels: a change of level leaves them -->
+  <key>PlusLazyUIImages</key>
+  <map>
+    <key>Comment</key>
+    <string>Startup: the interface images that textures.xml declares without preload="true" (about 460) are not made while the viewer starts: one is made when something first asks for it, and the rest a few at a time once the login screen is up. Read once, when the image list is made at startup (a change takes effect at the next start). Off: made at startup as before.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusEarlyVulkanInstance</key>
+  <map>
+    <key>Comment</key>
+    <string>Startup: the Vulkan instance (loading vulkan-1.dll and the graphics driver) is made on a thread of its own right after the settings are read, while the viewer sets up its threads and caches; the window's device waits for it only if it is not done yet. If the instance could not be made on that thread, it is made again when the window is. Read once, at start (a change takes effect at the next start). Off, or LLRHI_EARLY_INSTANCE=0: made when the window is, as before. A safe start turns it off.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusPipelineCacheReadAhead</key>
+  <map>
+    <key>Comment</key>
+    <string>Startup: the saved pipeline cache file (pipelines.vkpc) is read and checked on a thread of its own once the viewer's cache folder is set, while the window is made; the window's device uses it (only the check against the GPU and driver is done there). Read once, at start (a change takes effect at the next start). Off: read when the device is made, as before. A safe start turns it off (it also has the pipeline cache off).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <key>PlusDeferGameControl</key>
+  <map>
+    <key>Comment</key>
+    <string>Startup: the game controller input (the SDL gamepad subsystem, the mapping file and the saved settings) is started when it is first needed instead of while the viewer starts: once the login request is out, when the Preferences are opened, or just before the world is entered. Read once, at start (a change takes effect at the next start). Off: started while the viewer starts, as before.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>1</integer>
+  </map>
+  <!-- physlight (plus/physlight; research/416): the sun and the moon in lux -->
+  <key>PlusPhysicalLight</key>
+  <map>
+    <key>Comment</key>
+    <string>Physical light units. A sky can give the illuminance in lux of the sun, the moon and the ambient light (clear noon sun about 100000, full moon about 0.3; Personal Lighting, Sun/Moon tab). Under such a sky every light is lit by its illuminance against the reference the classic look stands for, and the picture is brought back to one brightness by an exposure that follows the sky's main light (the sun while it is up, else the moon); point lights, spotlights and projectors are then in candela (PlusPhysicalLightCd) and fall off by the inverse square. A sky with no illuminance is the classic picture from the first frame (the exposure compensation does not work there either); a classic sky, a HDRI sky and a shot taken with no post-processing are not changed. A sky whose levels stay the same through the day looks as its levels say (its ambient light does not follow the sun down). Off by default; Personal Lighting has the switch.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>PlusPhysicalExposureBias</key>
+  <map>
+    <key>Comment</key>
+    <string>Exposure compensation in stops for PlusPhysicalLight, -4 to 4; each stop doubles the light (positive is brighter). It works under a sky that gives illuminances only: any other sky is the classic picture, with this as with the switch on.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.0</real>
+  </map>
+  <key>PlusPhysicalAdaptSpeed</key>
+  <map>
+    <key>Comment</key>
+    <string>How fast the exposure follows the sky's main light for PlusPhysicalLight, in stops per second, 0.1 to 8. At sunset and sunrise the main light is mixed over a band below the horizon, so the exposure keeps up easily; where the sky changes at once (a teleport, a new sky with light levels) the exposure takes this speed to catch up. Between a sky with light levels and one without there is no catching up: the one without is the classic picture, with no compensation, so a compensation other than 0 shows there as a step of 2 to the power of the compensation, all at once. It goes six stops either way at most.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1.0</real>
+  </map>
+  <key>PlusPhysicalLightCd</key>
+  <map>
+    <key>Comment</key>
+    <string>For PlusPhysicalLight, under a sky that gives illuminances: the luminous intensity in candela of a point light, spotlight or projector of strength 1 (its colour times its alpha; the strength is 0 to 1 in the object, and the server takes no other value). A real 100 W bulb is about 140 cd, a candle 1 cd. 1 to 2000. Lights fall off by the inverse square then: a lamp is dim in the light of noon and bright at night (each light pass is held at 1024 in the scene so that a glossy surface close to a light does not overflow; with the setting near its top and some sixty lights on one surface within two metres, the passes can still add up past the 16-bit screen).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>10.0</real>
   </map>
 </map>
 </llsd>

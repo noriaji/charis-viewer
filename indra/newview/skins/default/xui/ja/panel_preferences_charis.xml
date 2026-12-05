@@ -8,7 +8,7 @@
             <plus_ps_check name="c_chat_console" label="チャットコンソール（左下に周りのチャットを出す）" tool_tip="チャットの窓を閉じている間、周りのチャットを画面の左下に出します。「コミュニケーション」メニューにもあります。" />
             <plus_ps_check name="c_chat_bar" label="左下のチャットバー（「近くのチャット」ボタンと入力欄）" tool_tip="下のツールバーの横に、「近くのチャット」ボタンと 1 行の入力欄を出します（Firestorm と同じ）。Enter で発言、Shift+Enter でささやく、Ctrl+Enter で叫ぶ。チャンネルは 0。別のチャンネルは /数字 で。" />
             <plus_ps_check name="c_inv_folder_icons" label="インベントリのフォルダを種類ごとに色分けする" tool_tip="インベントリのフォルダに、種類ごとの色と印を付けます。" />
-            <plus_ps_check name="c_borderless" label="ボーダーレス全画面（ウィンドウを画面いっぱいに）" tool_tip="枠のないウィンドウで画面いっぱいに表示します。すぐに切り替わります。" />
+            <plus_ps_check name="c_borderless" label="ボーダーレス全画面（ウィンドウを画面いっぱいに）" tool_tip="枠のないウィンドウで画面いっぱいに表示します。すぐに切り替わります。キー（既定は Alt+Enter）でも切り替えられます。" />
             <plus_ps_check name="c_shortcut_bar" label="ショートカットバー（メニュー項目を右クリックで追加）" tool_tip="ナビゲーションバーの下に、選んだメニュー項目を並べます。メニューバーの項目を右クリックすると追加できます。" />
             <plus_ps_check name="c_fps" label="フレームレート（FPS）を表示する" tool_tip="フレームレートを、ステータスバーか画面の隅に出します。押すとすぐ決まります（取り消しでは戻りません）。" />
             <plus_ps_label name="l_fps_position" label="表示する場所" />
@@ -20,6 +20,9 @@
               <plus_ps_combo.item name="bottom_right" label="画面の右下" />
             </plus_ps_combo>
             <plus_ps_check name="c_ui_frame" label="重い時に UI を軽くする（操作中は世界の描画を間引く）" tool_tip="PC が重い時、UI を操作している間は世界の描画を間引いて、UI の動きを保ちます。最初からオンです。おかしな時はオフにしてください。" />
+            <plus_ps_check name="c_inv_thumb_tips" label="インベントリのフォルダやアイテムにマウスを置くと、登録した画像を表示する" tool_tip="画像を登録したフォルダやアイテムにマウスを置くと、その画像をツールチップに表示します（Firestorm と同じ）。" />
+            <plus_ps_slider_compat name="s_inv_thumb_tip_delay" label="画像が出るまでの時間：" tool_tip="マウスを置いてから画像が出るまでの秒数です。" />
+            <plus_ps_check name="c_inv_first_image_tip" label="画像を登録していないフォルダは、中の最初の画像を表示する" tool_tip="画像を登録していないフォルダでは、中にある最初のテクスチャ（名前順）をツールチップに表示します。オフにすると、登録した画像だけ表示します（テクスチャが 1 枚だけのアウトフィットは、公式と同じく表示します）。" />
           </panel>
         </scroll_container>
       </panel>
@@ -57,6 +60,10 @@
             <plus_ps_header name="h_ao" label="AO（アニメーションの置き換え）" />
             <plus_ps_check name="c_ao_enabled" label="AO を使う" tool_tip="アカウントごとに覚えます。ログインしてから変えられます。AO の窓は Charis メニュー &gt;「AO（アニメーションの置き換え）」です。" />
             <plus_ps_check name="c_ao_stands" label="立ちも置き換える" tool_tip="アカウントごとに覚えます。ログインしてから変えられます。AO の窓は Charis メニュー &gt;「AO（アニメーションの置き換え）」です。" />
+            <plus_ps_header name="h_rain_sound" label="雨の音" />
+            <plus_ps_check name="c_rain_sound" label="雨の音を鳴らす" tool_tip="雨が降っている間（ビューワの雨、区画や空の天気）、雨の音が聞こえます。地面に降る音、頭上の屋根を打つ音、窓や扉の外から入る音、近くの水滴。環境音の音量とミュートに従います。雷の音は別です（ここではオフになりません。音量は撮影ツールの「雨と雪」の「雷鳴の音量」）。" />
+            <plus_ps_slider_compat name="s_rain_sound_volume" label="雨の音量:" tool_tip="雨の音の大きさです（環境音の音量に重ねて効きます）。雷鳴の音量は別です（撮影ツールの「雨と雪」の「雷鳴の音量」）。" />
+            <plus_ps_check name="c_rain_sound_occlusion" label="屋根や壁で雨音が遮られる" tool_tip="屋根の下では雨音がこもって屋根を打つ音に変わり、窓や扉からは外の雨がその方向から聞こえます。オフ: いつも屋外の音です。雷の音にも効きます。" />
           </panel>
         </scroll_container>
       </panel>

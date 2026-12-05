@@ -302,6 +302,23 @@ namespace LLRHI
 
     // research/219: SceneRecordDesc::palette of a record that is not rigged.
     constexpr U32 SCENE_NO_PALETTE = 0xffffffffu;
+
+    // fullbright-diag3 fix (research/419): the arrays the pass's program reads of the batch's
+    // buffer, as the pool keys them (DirectDraw::Attribute::streamKey: a location, or the array it
+    // reads from; a bit each), and whether the colour's location reads the glow array under its
+    // own key (LLRHI_VB_SOURCE_STREAMS off: the key is the location then). With the source
+    // streams a key names one array of a buffer (one start; its stride the array's element, which
+    // the pool's copies never change either), so the keys are what tells them apart; without
+    // them the colour's key may hold the colour or the glow array, hence the mark. The backend
+    // draws the record from its place only when the place copied every key and, for the colour's,
+    // the same array (LLVKAttribPool::streamsServed). checked false: not checked
+    // (LLRHI_SCENE_FULLBRIGHT_FIX=off, the world pools' records).
+    struct SceneStreams
+    {
+        bool checked = false;
+        bool color_from_glow = false;
+        U32 keys = 0;
+    };
     // The palette bases a record can hold (24 bits; the backend refuses a
     // record past it).
     constexpr U32 SCENE_PALETTE_LIMIT = 1u << 24;
@@ -316,6 +333,7 @@ namespace LLRHI
         U32 uv_transform = 0;       // addUVTransform's slot, 0: none
         SceneMaterialDesc material;
         SceneTextureList list;      // research/205 H5
+        SceneStreams streams;       // fullbright-diag3 fix (research/419)
         F32 lo[3] = {};             // bounds of the batch's vertices in its transform's space
         F32 hi[3] = {};
         bool loose = false;         // bounds not known: drawn whenever its group is visible
@@ -593,6 +611,88 @@ namespace LLRHI
 
         // Counters since the last call (empty when unused).
         virtual std::string takeStats(U32 frames) = 0;
+
+        // fullbright-diag (research/419): the record as the backend holds it now, in one
+        // line (its place, its table row, its material row's textures and their slots, its
+        // texture transform row), for plus/fullbrightdiag's lines (LLRHI_SCENE_FULLBRIGHT_DIAG
+        // only). Main thread: when an object is selected, and for each batch of the first
+        // faces (plus::fullbrightdiag::MADE_LINES) whose fullbright record is made at a
+        // frame's head. The backend may take its tables back from the render thread first,
+        // as for the perf line (a line saying so when it cannot). Empty: nothing to say.
+        virtual std::string describeRecord(U32 record) { (void)record; return std::string(); }
+
+        // fullbright-diag2 (research/419): the same as values, for plus/fullbrightdiag's
+        // checks of the records the scene draws (LLRHI_SCENE_FULLBRIGHT_DIAG only, main
+        // thread, every few seconds; false: not known). The backend takes its tables back
+        // from the render thread first, as for the perf line (false when it cannot).
+        struct DiagRecord
+        {
+            U8 state = 0;               // its place's state as its row has it (0: placed with what its pass reads)
+            U8 state_now = 0;           // ... as the pool has it now
+            bool row_same = false;      // the row's range is the place's now
+            U32 attributes = 0;         // the locations its pass reads
+            U32 copied = 0;             // ... the place has copied
+            U32 number = 0;             // its vertex buffer's number
+            U32 uv = 0;                 // its texture transform row (0: none)
+            U32 textures[SceneMaterialDesc::TEXTURES] = {};     // its material row's texture numbers
+        };
+        virtual bool diagRecord(U32 record, DiagRecord& out) { (void)record; (void)out; return false; }
+        // A texture number as the table, its entry and its texture have it: the slot the
+        // scene's table gives it (0: the white stand-in), the entry's image (GL name) and
+        // publication, the texture's bindless slot and image, and what the bindless table
+        // holds at the scene's slot (LLVKBindless::checkSlot's bits for the entry's image).
+        struct DiagTexture
+        {
+            U32 table_slot = 0;
+            bool live = false;          // the number is given out
+            U32 image = 0;              // the entry's image (GL name, 0: none)
+            U32 pub_slot1 = 0;          // its publication (slot + 1, 0: none)
+            bool texture = false;       // the image's texture is known
+            bool has_image = false;     // ... has a Vulkan image
+            U32 defined_levels = 0;
+            U32 bindless_slot = 0xffffffffu;    // the texture's own note of its slot
+            U32 name_slot1 = 0;         // the GL name's publication (slot + 1, 0: none)
+            U32 table_check = 0;        // checkSlot bits at table_slot (1 owner, 2 wanted, 4 written; 0: white or no view)
+            bool has_view = false;
+            U32 width = 0, height = 0;
+            bool bc7 = false;
+        };
+        virtual bool diagTexture(U32 id, DiagTexture& out) { (void)id; (void)out; return false; }
+        // A vertex buffer number's place: whether GL wrote one of its buffers after the
+        // place's last copy or write without the place being told (a write the number's
+        // write did not come before), and its buffers' GL names (to compare with the
+        // vertex buffer's now).
+        struct DiagPlace
+        {
+            bool placed = false;
+            U32 vertex_buffer = 0, index_buffer = 0;   // GL names
+            bool vertices_written_unseen = false;
+            bool indices_written_unseen = false;
+            bool overflow = false;      // too many buffers written to keep track (unknown)
+            U32 copied_count = 0;
+            U32 writes = 0;
+        };
+        virtual bool diagPlace(U32 number, DiagPlace& out) { (void)number; (void)out; return false; }
+        // A batch's vertices [first, first + count) as the GL buffer holds them now (the
+        // tracker's copy): offsets of the arrays in the buffer (U32 max: not there).
+        struct DiagVertices
+        {
+            U32 gl_buffer = 0;
+            U32 first = 0, count = 0;
+            U32 position_offset = 0xffffffffu;  // 4 floats, w the texture index when texture_index
+            U32 color_offset = 0xffffffffu;     // 4 bytes
+            U32 uv_offset = 0xffffffffu;        // 2 floats
+            bool texture_index = false;
+            // out
+            bool read = false;
+            U32 checked = 0;            // vertices read (at most 4096)
+            U32 rgb_zero = 0, alpha_zero = 0, position_nan = 0, uv_nan = 0, uv_huge = 0, index_nonzero = 0;
+        };
+        virtual bool diagVertices(DiagVertices& io) { (void)io; return false; }
+        // fullbright-diag3 (research/419): the vertex buffer numbers whose places' drops the
+        // backend tells in a line each, and its count of the drops by reason (empty: none).
+        virtual void diagWatchNumbers(const U32* numbers, U32 count) { (void)numbers; (void)count; }
+        virtual std::string diagDropSummary() { return std::string(); }
     };
 
     // Set by the backend that has a scene (null: none).

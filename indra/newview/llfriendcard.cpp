@@ -38,6 +38,7 @@
 #include "llcallingcard.h" // for LLAvatarTracker
 #include "llviewerinventory.h"
 #include "llinventorymodel.h"
+#include "plus/loginfast/loginfast.h" // <plus> login inventory marks (research/410) </plus>
 #include "llcallbacklist.h"
 
 // Constants;
@@ -317,6 +318,17 @@ bool LLFriendCardsManager::isAnyFriendCategory(const LLUUID& catID) const
 
 void LLFriendCardsManager::syncFriendCardsFolders()
 {
+    plus::loginfast::markFriendSync(); // <plus> login inventory marks (research/410 A) </plus>
+    // <plus> login inventory guard (research/410 B3): before the login's first inventory notification the
+    // inventory is not ready (no parent for the Calling Cards folder, nothing to fetch, and the folders the
+    // sync would create cannot be). Done once, right after it, from whichever call comes first. The caller's
+    // own once-only mark (LLInventoryFriendCardObserver) is spent by this call, so nothing else would do it.
+    if (!plus::loginfast::invNotifyDone())
+    {
+        plus::loginfast::whenInventoryReady("friend-card-sync", []() { LLFriendCardsManager::instance().syncFriendCardsFolders(); });
+        return;
+    }
+    // </plus>
     const LLUUID callingCardsFolderID = gInventory.findCategoryUUIDForType(LLFolderType::FT_CALLINGCARD);
 
     fetchAndCheckFolderDescendents(callingCardsFolderID,
@@ -458,6 +470,7 @@ void LLFriendCardsManager::fetchAndCheckFolderDescendents(const LLUUID& folder_i
 // This method must be called before any actions with friends list.
 void LLFriendCardsManager::ensureFriendsFolderExists()
 {
+    plus::loginfast::markFriendFolderEnsure(gInventory.isInventoryUsable()); // <plus> login inventory marks (research/410 A) </plus>
     const LLUUID calling_cards_folder_ID = gInventory.findCategoryUUIDForType(LLFolderType::FT_CALLINGCARD);
 
     // If "Friends" folder exists in "Calling Cards" we should check if "All" sub-folder

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <strings>
+  <string name="PlusOutfitsNone">まだ容姿がありません。</string>
+  <string name="PlusOutfitContentsFailed">この容姿を読み込めませんでした。開き直すと再試行します。</string>
+  <string name="PlusOutfitsSearchMore">検索結果が多いため、先頭の分だけ表示しています（他 [COUNT] 件）。絞り込むには続けて入力してください。</string>
   <string name="PlusFloaterSnapCustom">カスタム（[VALUE]）</string>
   <string name="PlusFloaterSnapHint">Shiftを押しながらタイトルバーを掴むと、この窓だけ動かせます</string>
 	<string name="Command_PlusQuickprefs_Label">
@@ -103,6 +106,12 @@
 	</string>
 	<string name="Command_PlusGroupTitles_Tooltip">
 		アクティブなグループの称号を切り替えます。リージョンごとの自動切り替え（自動リージョン）もここで設定します
+	</string>
+	<string name="Command_PlusFavorites_Label">
+		お気に入り
+	</string>
+	<string name="Command_PlusFavorites_Tooltip">
+		インベントリのお気に入りを別のウィンドウで開きます
 	</string>
 	<string name="PlusGroupChatRefusedTip">
 		このグループのチャットは受け取らない設定です。グループのプロフィールの「グループチャット」で変えられます。

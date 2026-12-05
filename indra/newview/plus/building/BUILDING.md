@@ -220,7 +220,7 @@ release is made only from a build with that record.
 
 `<build folder>/newview/RelWithDebInfo/`. The release zip holds the files the
 packaging step lists for the installer (`secondlife_setup_tmp.nsi` in that
-folder) except `llplugin/media_plugin_example.dll`, with `licenses-charis.txt`
+folder) except everything under `llplugin/` (the media packs, below), with `licenses-charis.txt`
 and the `licenses/` folder (the license file of each bundled package), and a
 README. The viewer is `CharisViewer.exe` (the build links `secondlife-bin.exe` and the
 packaging step copies it to that name; `SecondLifeViewer.exe` in builds packaged
@@ -230,11 +230,48 @@ of the two steps), `charis-build-start.txt` and `charis-release-build.txt`.
 
 出力は `<ビルドフォルダ>/newview/RelWithDebInfo/` です。配布 zip には、パッケージの段が
 インストーラー用に書き出す一覧（同じフォルダの `secondlife_setup_tmp.nsi`）のファイル
-（`llplugin/media_plugin_example.dll` を除く）と、`licenses-charis.txt`、`licenses/`
+（`llplugin/` の下は全部除く。メディア部品、下記）と、`licenses-charis.txt`、`licenses/`
 フォルダ（同梱ライブラリごとのライセンス文）、README が入っています。ビューワは `CharisViewer.exe` です
 （名前を変える前のビルドでは `SecondLifeViewer.exe`）。
 ビルドフォルダには `charis-configure.log`・`charis-build.log`（2 段の出力）・`charis-build-start.txt`・
 `charis-release-build.txt` ができます。
+
+## Media packs / メディア部品（`llplugin/`）
+
+The built-in browser (CEF) and the media player (VLC) are not in the zip, the Setup.exe or the update
+package: `make-release-zip.py` leaves everything under `llplugin/` out (the launcher `slplugin.exe` and the
+licenses stay). The viewer fetches them as two packs when the user agrees (research/415). A pack changes only
+when the plugin ABI number (`abi`) does, not with every viewer release, so make them by hand then:
+
+```
+python -I plus/building/release/make-media-pack.py --build-dir <build folder> --out <new empty folder> --abi N --cef-version V
+```
+
+It writes `charis-media-browser-abiN-V.zip` and `charis-media-stream-abiN-V.zip` (same bytes for the same
+files), `charis-media-abiN-packs.json` and `charis-media-abiN-kpacktable.txt` (the rows of `kPackTable` in
+`plus/mediapack/packtable.cpp`: the file arrays, then url, file name, size, SHA-256, approximate MB; set
+`VIEWER_PLUGIN_ABI` of `packspec.h` to N). Each pack carries its license text (`llplugin/licenses/CEF_LICENSE.txt`,
+`vlc.txt`). Upload the two zips to a new release (`media-N` of `noriaji/charis-models`; a published file is never
+replaced), then put the table in `packtable.cpp`, and the sizes (MB) in the README and PRIVACY.md. `make-release-zip.py`
+stops unless the table names both packs (nothing fetched). Before a viewer release,
+`check-release-build.py --media-packs fetch --media-packs-only` downloads each pack from its URL and compares the size, SHA-256
+and file list with the table (`--media-packs static` is the same without the network; the package job runs it): a viewer must
+not go out with a pack that is not published. Nothing here uploads anything.
+
+ブラウザ（CEF）とメディアプレーヤー（VLC）は、zip にも Setup.exe にも更新パッケージにも入れません。
+`make-release-zip.py` が `llplugin/` の下を全部外します（起動用の `slplugin.exe` とライセンス文は残ります）。
+ビューワは利用者の同意の後、2 つのパックとして取得します（research/415）。パックが変わるのは
+プラグインの ABI 番号（`abi`）が変わる時だけで、ビューワのリリースごとには作りません。上のコマンドで手で作ります。
+できる物: ブラウザ用とストリーム用の zip、`charis-media-abiN-packs.json`、`charis-media-abiN-kpacktable.txt`
+（`plus/mediapack/packtable.cpp` の `kPackTable`: ファイルの配列と、URL・ファイル名・サイズ・SHA-256・おおよその MB。
+`packspec.h` の `VIEWER_PLUGIN_ABI` を N にします）。各パックには自分のライセンス文（`llplugin/licenses/CEF_LICENSE.txt`・
+`vlc.txt`）が入ります。2 つの zip を新しいリリース（`noriaji/charis-models` の `media-N`。公開したファイルは差し替えない）へ
+上げてから、表を `packtable.cpp` に、MB を README と PRIVACY.md に入れます。zip の中身は、同じ Python・zlib なら同じ
+バイト列です（zlib が違うと変わりうるので、1 度作って公開した物をそのまま使います）。`make-release-zip.py` は、表が両方の
+パックを名指ししていなければ Stop します（通信なし）。ビューワのリリース前には
+`check-release-build.py --media-packs fetch --media-packs-only` で、各パックを URL から取得してサイズ・SHA-256・
+ファイル一覧を表と照合します（`--media-packs static` は通信なしの同じ検査で、package job が実行します。表の MB が
+README・PRIVACY.md と違うと NG）。未公開のパックを指すビューワを出さないための検査です。このスクリプトは何も公開しません。
 
 ## Release workflow / リリースのワークフロー（GitHub Actions）
 

@@ -29,6 +29,7 @@
 // GLTF pbrMetallicRoughness implementation
 
 uniform int gltf_material_id;
+uniform vec3  plus_light_factors; // <plus> physlight (research/416 s31): x: the ambient light's factor - 1, y: the main light's factor - 1 (0, 0: the classic picture) </plus>
 
 vec3 emissiveColor = vec3(0,0,0);
 float metallicFactor = 1.0;
@@ -243,6 +244,7 @@ void main()
 #ifdef UNLIT
     vec4 color = basecolor;
     color.rgb += emissive.rgb;
+    color.rgb *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s31): an unlit colour is times the main light's factor (see fullbrightF.glsl) </plus>
     frag_color = color;
 #else
     frag_data[0] = max(vec4(basecolor.rgb, 0.0), vec4(0));
@@ -330,6 +332,7 @@ void main()
 #else // UNLIT
     vec4 color = basecolor;
     color.rgb += emissive.rgb;
+    color.rgb *= 1.0 + plus_light_factors.y; // <plus> physlight (research/416 s31): an unlit colour is times the main light's factor (see fullbrightF.glsl) </plus>
     frag_color = color;
 #endif
 #endif  // ALPHA_BLEND

@@ -921,7 +921,12 @@ void tapAvatarReflection(inout vec3 glossenv, vec3 pos, vec3 norm, float glossin
         return;
     }
 
-    vec4 clip = plusAvatarReflMat * vec4(pos, 1.0);
+    // The normal's tilt along the plane (a puddle's ripples, a bumpy floor's normal map) moves the point
+    // read, as plus/avatarrefl/watermirror does for the waves (the sqrt keeps the share of the picture
+    // about the same at any distance): the avatar's picture bends with the ripples.
+    vec3 tilt = norm - plusAvatarReflPlane.xyz * dot(norm, plusAvatarReflPlane.xyz);
+    vec3 read_pos = pos + tilt * (0.2 * sqrt(max(length(pos), 1.0)));
+    vec4 clip = plusAvatarReflMat * vec4(read_pos, 1.0);
     if (clip.w <= 0.0)
     {
         return;

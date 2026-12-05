@@ -76,6 +76,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "plus.h"
+#include "plus/physlight/physlight.h"
 
 #include "rain.h"
 
@@ -142,8 +143,8 @@ namespace
     // Per level: visible drops per cubic metre, how fast they fall (m/s), a
     // streak's opacity where it covers a pixel, splashes per square metre and
     // second, the far haze, and the wet look's puddle ripples while it rains
-    // (their tilt, and rings per cell and second: times
-    // LLRHI::WET_LOOK_TIME_PERIOD whole).
+    // (their tilt, and the drop density: LLVKWetLook's ripple_rate: drops per square metre and cycle go with its
+    // square, 1.6 is 4, 4 is 24).
     struct Strength
     {
         F32 density;
@@ -1008,8 +1009,8 @@ namespace plus::rain
         pass.drop_hide = snow ? SNOW_HIDE : DROP_HIDE;
         const bool sun = LLEnvironment::instance().getIsSunUp();
         const LLColor4& diffuse = sun ? gPipeline.mSunDiffuse : gPipeline.mMoonDiffuse;
-        const LLColor3 light = classic ? LLColor3(diffuse.mV[VRED], diffuse.mV[VGREEN], diffuse.mV[VBLUE]) * plus::CLASSIC_SUNLIGHT_SCALE
-                                       : linearColor3(diffuse);
+        const LLColor3 light = (classic ? LLColor3(diffuse.mV[VRED], diffuse.mV[VGREEN], diffuse.mV[VBLUE]) * plus::CLASSIC_SUNLIGHT_SCALE
+                                        : linearColor3(diffuse)) * (F32)plus::physlight::lightFactor(sun); // physlight (research/416): the world's light is times its factor (1 when not in use)
         F32 glint = (sun ? (snow ? SNOW_GLINT_SHARE : GLINT_SHARE) : MOON_GLINT_SHARE) * (1.f - CLOUD_GLINT_FADE * clouds) * visibility * look.glint;
         if (no_post)
         {
@@ -1108,7 +1109,17 @@ namespace plus::rain
         return rainShown() ? snowSetting() : LEVEL_OFF;
     }
 
-    bool wetLookRipples(F32& tilt, F32& rate)
+    S32 weatherRainLevel()
+    {
+        return currentLevel();
+    }
+
+    F32 weatherWindSpeed()
+    {
+        return wind().length();
+    }
+
+    bool wetLookRipples(F32& tilt, F32& rate, F32 (&wind_out)[2])
     {
         const S32 level = currentLevel();
         if (level == LEVEL_OFF || !rainShown())
@@ -1119,6 +1130,9 @@ namespace plus::rain
         const F32 ripples = dropLook(heaviness()).ripples;
         tilt = ripples > 1.f ? llmin(STRENGTHS[level].ripples * ripples, HEAVY_RIPPLE_MAX) : STRENGTHS[level].ripples;
         rate = STRENGTHS[level].ripple_rate;
+        const LLVector2 blowing = wind(true);   // the steady wind: the wobble's drift does not jump with gusts
+        wind_out[0] = blowing.mV[VX];
+        wind_out[1] = blowing.mV[VY];
         return true;
     }
 }

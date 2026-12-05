@@ -136,6 +136,7 @@
 // <plus> lost attachments: the agent's attachments are not killed in a teleport or a region crossing
 #include "plus/lostattach/lostattach.h"
 // </plus>
+#include "plus/loginfast/loginfast.h" // <plus> login inventory marks (research/410) </plus>
 #include "plus/derez/derez.h" // <plus> derez: a deleted object crumbles (research/257) </plus>
 // <plus> keywords: chat keyword alerts (plus/keywords)
 #include "plus/keywords/keywords.h"
@@ -5226,6 +5227,7 @@ bool attempt_standard_notification(LLMessageSystem* msgsystem)
         {
             return false;
         }
+        plus::loginfast::markServerAlert(notificationID, true); // <plus> login inventory marks (research/410 A) </plus>
 
         std::string llsdRaw;
         LLSD llsdBlock;
@@ -5492,6 +5494,7 @@ void process_alert_core(const std::string& message, bool modal)
         // Allow the server to spawn a named alert so that server alerts can be
         // translated out of English.
         std::string alert_name(message.substr(ALERT_PREFIX.length()));
+        plus::loginfast::markServerAlert(alert_name, false); // <plus> login inventory marks (research/410 A) </plus>
         if (!handle_special_alerts(alert_name))
         {
         LLNotificationsUtil::add(alert_name);

@@ -345,6 +345,10 @@ public:
         PLUS_SHADOW_RAW1,                   //  "shadowMapRaw1"
         PLUS_CLOUD_MAP,                     //  "plus_cloud_map" <plus> plus/volclouds (research/186): the volumetric clouds' shadow map </plus>
         PLUS_STAR_ART_MAP,                  //  "plus_star_art_map" <plus> plus/realstars (research/288): the constellation pictures, a 2D array </plus>
+        PLUS_PHYSICAL_LIGHT,                // <plus> plus/physlight (research/417): "physical_light", 1 when the local lights are in candela and fall off by the inverse square </plus>
+        PLUS_LIGHT_FACTORS,                 // <plus> plus/physlight (research/416 s29): "plus_light_factors" (vec3: x, y; z unused), the ambient light's and the main light's factors minus 1, which the shaders multiply the LINEAR light by; (0, 0) is the classic picture </plus>
+        PLUS_SEA_SWELL0,                    //  "plus_sea_swell0" // <plus> plus/sea (research/402): the ocean swell's wide tile, a 2D array </plus>
+        PLUS_SEA_SWELL1,                    //  "plus_sea_swell1" // <plus> plus/sea (research/402): the narrow tile </plus>
 
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;

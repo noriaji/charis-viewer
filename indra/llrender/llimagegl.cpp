@@ -187,6 +187,7 @@ S32 LLImageGL::sCount                   = 0;
 F32 LLImageGL::sLastFrameTime           = 0.f;
 F32 LLImageGL::sBandTime                = 0.f; // <plus> research/278: the materialize bands' clock </plus>
 bool LLImageGL::sKeepMask               = true; // <plus> research/284: the alpha mask kept while analysed again </plus>
+std::atomic<U32> LLImageGL::sPlusAlphaGeneration{ 0 }; // <plus> research/431: setPlusAlphaParts </plus>
 LLImageGL* LLImageGL::sDefaultGLTexture = NULL ;
 bool LLImageGL::sCompressTextures = false;
 std::unordered_set<LLImageGL*> LLImageGL::sImageList;
@@ -2383,6 +2384,14 @@ bool LLImageGL::analyzeAlphaData(
     }
 }
 
+// <plus> research/431: the parts, then the generation (a reader that sees the step sees the parts)
+void LLImageGL::setPlusAlphaParts(U32 parts)
+{
+    mPlusAlphaParts.store(parts, std::memory_order_release);
+    sPlusAlphaGeneration.fetch_add(1, std::memory_order_release);
+}
+// </plus>
+
 void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
 {
     // if mNeedsAlphaAndPickMask is true, then offset and stride are supposed to be valid.
@@ -2400,7 +2409,7 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
         // <plus> hair sway: keep the alpha parts
         U32 alpha_parts = 0;
         mIsMask = analyzeAlphaData(data_in, w, h, mAlphaOffset, mAlphaStride, &alpha_parts);
-        mPlusAlphaParts = alpha_parts;
+        setPlusAlphaParts(alpha_parts);
         // </plus>
         return;
     }
@@ -2431,7 +2440,7 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
         // <plus> hair sway: keep the alpha parts
         U32 alpha_parts = 0;
         mIsMask = analyzeAlphaData(data_in, w, h, alpha_offset, alpha_stride, &alpha_parts);
-        mPlusAlphaParts = alpha_parts;
+        setPlusAlphaParts(alpha_parts);
         // </plus>
         return;
     }
@@ -2477,7 +2486,7 @@ void LLImageGL::postAlphaAnalysis(const void* data_in, U8* data_copy, U32 w, U32
             if (mAlphaAnalysisSerial == request_serial)
             {
                 mIsMask = (result & 0x80000000u) != 0;
-                mPlusAlphaParts = result & ~0x80000000u;
+                setPlusAlphaParts(result & ~0x80000000u); // research/431 (the generation too)
             }
             maskWritten(request_serial); // research/284 (a newer one queued has its own serial)
             unref();
@@ -2507,7 +2516,7 @@ void LLImageGL::postAlphaAnalysis(const void* data_in, U8* data_copy, U32 w, U32
         // <plus> hair sway: keep the alpha parts
         U32 alpha_parts = 0;
         mIsMask = analyzeAlphaData(data_in, w, h, mAlphaOffset, mAlphaStride, &alpha_parts);
-        mPlusAlphaParts = alpha_parts;
+        setPlusAlphaParts(alpha_parts);
         maskWritten(request_serial); // research/284: done at once (finishDeferredUploads had queued it)
         // </plus>
         unref();
@@ -2594,7 +2603,7 @@ void LLImageGL::finishDeferredUploads(void (*run)(U32 count, const std::function
             // <plus> hair sway: keep the alpha parts
             U32 alpha_parts = 0;
             image->mIsMask = analyzeAlphaData(alpha.data, alpha.width, alpha.height, alpha.alpha_offset, alpha.alpha_stride, &alpha_parts);
-            image->mPlusAlphaParts = alpha_parts;
+            image->setPlusAlphaParts(alpha_parts);
             image->maskWritten(alpha.serial); // research/284: done at once after all
             // </plus>
             image->unref();

@@ -44,6 +44,9 @@
 #include "llviewerfoldertype.h"
 #include "llradiogroup.h"
 #include "llstartup.h"
+// <plus> invthumbtip
+#include "plus/invthumbtip/invthumbtip.h"
+// </plus>
 
 // linden library includes
 #include "llclipboard.h"
@@ -642,6 +645,14 @@ bool LLInventoryFilter::checkAgainstFilterThumbnails(const LLUUID& object_id) co
         return true;
 
     const bool is_thumbnail = object->getThumbnailUUID().notNull();
+    // <plus> invthumbtip: a folder's first image is its picture too (the gallery shows it): the grid takes it, the list
+    // does not, and the two ask the same question
+    if (!is_thumbnail && mFilterOps.mFilterThumbnails != FILTER_INCLUDE_THUMBNAILS
+        && plus::invthumbtip::hasGalleryPicture(object_id))
+    {
+        return mFilterOps.mFilterThumbnails != FILTER_EXCLUDE_THUMBNAILS;
+    }
+    // </plus>
     if (is_thumbnail && (mFilterOps.mFilterThumbnails == FILTER_EXCLUDE_THUMBNAILS))
         return false;
     if (!is_thumbnail && (mFilterOps.mFilterThumbnails == FILTER_ONLY_THUMBNAILS))
@@ -1665,8 +1676,15 @@ namespace
     }
 }
 
-bool LLInventoryFilter::plusCopyFrom(const LLInventoryFilter& other)
+bool LLInventoryFilter::plusCopyFrom(const LLInventoryFilter& other, std::optional<EFilterThumbnail> thumbnails)
 {
+    FilterOps wanted_ops         = other.mFilterOps;
+    FilterOps wanted_default_ops = other.mDefaultFilterOps;
+    if (thumbnails)
+    {
+        wanted_ops.mFilterThumbnails         = static_cast<U64>(*thumbnails);
+        wanted_default_ops.mFilterThumbnails = static_cast<U64>(*thumbnails);
+    }
     bool changed = false;
     // The words first: setFilterSubString() also leaves the links-only and UUID modes, which the ops below then
     // set back to the other filter's.
@@ -1675,14 +1693,14 @@ bool LLInventoryFilter::plusCopyFrom(const LLInventoryFilter& other)
         setFilterSubString(other.mFilterSubStringOrig);
         changed = true;
     }
-    if (!plus_same_filter_ops(mFilterOps, other.mFilterOps))
+    if (!plus_same_filter_ops(mFilterOps, wanted_ops))
     {
-        mFilterOps = other.mFilterOps;
+        mFilterOps = wanted_ops;
         changed = true;
     }
-    if (!plus_same_filter_ops(mDefaultFilterOps, other.mDefaultFilterOps))
+    if (!plus_same_filter_ops(mDefaultFilterOps, wanted_default_ops))
     {
-        mDefaultFilterOps = other.mDefaultFilterOps; // isDefault() answers as for the other filter (the empty message)
+        mDefaultFilterOps = wanted_default_ops; // isDefault() answers as for the other filter (the empty message)
         changed = true;
     }
     mBackupFilterOps = other.mBackupFilterOps; // where leaving the links-only mode returns to; decides nothing now

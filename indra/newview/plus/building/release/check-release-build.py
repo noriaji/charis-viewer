@@ -21,6 +21,20 @@
   --stamp FILE          the record, written when every check passes and removed
                         when one fails (default DIR/charis-release-build.txt)
   --no-stamp            neither write nor remove a stamp
+  --media-packs static|fetch
+                        also check the media plugin packs the viewer fetches (research/415), with the
+                        kPackTable of plus/mediapack in the checkout: one browser and one stream row, each
+                        filled in (size, SHA-256 in lower case, file list), a https github.com URL of the
+                        account noriaji that ends in the file name charis-media-<kind>-abi<N>-<version>.zip,
+                        N the VIEWER_PLUGIN_ABI of packspec.h, the file list plain paths with the files each
+                        pack needs and its license text, and the sizes in MB of the table (rounded)
+                        named in README-charis-zip.txt and PRIVACY.md. With fetch, each pack is also
+                        downloaded from its URL (about 200 MB, to a temporary folder) and its size, SHA-256 and
+                        file list compared with the table: a release must not go out with a pack that is not
+                        published. Without this option the packs are not checked here (make-release-zip.py
+                        stops by itself when a row is not filled in; the release steps give fetch). It is
+                        checked as part of the other checks and does not change what the stamp says.
+  --media-packs-only    with --media-packs: only that check (no build folder needed; the package job)
 
 What is checked (each line of the output says OK, NG or WARN):
   CMakeCache   no Tracy, the channel "Charis Viewer", RelWithDebInfo built /O2
@@ -41,6 +55,7 @@ What is checked (each line of the output says OK, NG or WARN):
                plus/version/version.h (plus/version/packversion.py), the viewer
                exe as the main exe, --noPortable and --runtime win-x64; with off,
                a left-over one is a WARN
+  media packs  only with --media-packs: the kPackTable rows of the viewer, as described there
   checkout     HEAD is the commit charis-build.sh started from, nothing changed
                or untracked, no source file changed after the build started.
                Without git: --commit is required, and only the last item is
@@ -59,14 +74,17 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True     # no __pycache__ in the source tree
-from releasecommon import (DEVELOPER_STRINGS, FILE_LIST, OUTPUT_REL, SOURCE, STAMP,  # noqa: E402
-                           TRACY_STRINGS, TRACY_SYMBOLS, VELOPACK_PACK_JSON, VIEWER_EXE_NAMES, VPK_RUNTIME,
-                           has_vpk_runtime, independence_constant, packversion_module, read_text, read_version,
-                           sha256_file, viewer_exe)
+from releasecommon import (DEVELOPER_STRINGS, FILE_LIST, HELPER_REDIRECT_HOSTS, HELPER_URL_HOSTS,  # noqa: E402
+                           OUTPUT_REL, SOURCE, STAMP, TRACY_STRINGS, TRACY_SYMBOLS, VELOPACK_PACK_JSON,
+                           VIEWER_EXE_NAMES, VPK_RUNTIME, DownloadFailed, download, has_vpk_runtime,
+                           independence_constant, pack_table_problems, packversion_module, read_pack_table, read_text,
+                           read_version, sha256_file, viewer_exe)
 
 CHANNEL = 'Charis Viewer'
 CONFIGURE_LOG = 'charis-configure.log'
@@ -226,6 +244,44 @@ def check_projects(c, build):
         c.passed('all %d C++ projects have LL_RELEASE_FOR_DOWNLOAD=1' % count)
     else:
         c.failed('no C++ project with RelWithDebInfo definitions in %s' % build)
+
+
+def check_media_packs(c, source, mode):
+    """The kPackTable of plus/mediapack (pack_table_problems: filled in and well formed), the sizes named in the
+    README and PRIVACY.md; with mode 'fetch' each pack is downloaded and compared with its row."""
+    abi, rows = read_pack_table(source)
+    problems = pack_table_problems(source)
+    for p in problems:
+        c.failed('media packs: ' + p)
+    if not problems:
+        c.passed('media packs: browser and stream rows filled in (abi %d)' % abi)
+        docs = {name: read_text(os.path.join(source, *path)) for name, path in (
+            ('README-charis-zip.txt', ('indra', 'newview', 'plus', 'building', 'release', 'README-charis-zip.txt')),
+            ('PRIVACY.md', ('PRIVACY.md',)))}
+        for r in rows:
+            for name, text in docs.items():
+                for needle in ('約 %d MB' % r['approx_mb'], 'about %d MB' % r['approx_mb']):   # the ja and the en words
+                    c.expect(re.search(r'(?<![0-9])' + re.escape(needle), text) is not None,
+                             'media packs: %s names "%s" (%s)' % (name, needle, r['kind']),
+                             'media packs: %s does not name "%s", the size of the %s pack in kPackTable (the words '
+                             'the user reads, in ja and en)' % (name, needle, r['kind']))
+    if mode != 'fetch' or problems:
+        if not problems:
+            c.warn('media packs: not fetched (--media-packs fetch checks that the packs are published)')
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, r in enumerate(rows):
+            path = os.path.join(tmp, 'pack%d.zip' % i)
+            try:
+                download(r['url'], path, r['size'], r['sha256'], say=lambda t: print('  ' + t, flush=True),
+                         hosts=HELPER_URL_HOSTS, redirect_hosts=HELPER_REDIRECT_HOSTS)
+                with zipfile.ZipFile(path) as z:
+                    listed = [(n.filename, n.file_size) for n in z.infolist()]
+                c.expect(listed == r['files'], 'media packs: %s is published: %d bytes, SHA-256 and the %d files match'
+                         % (r['file_name'], r['size'], len(listed)),
+                         'media packs: %s: the files in the zip are not the table\'s file list' % r['file_name'])
+            except (DownloadFailed, zipfile.BadZipFile) as e:
+                c.failed('media packs: %s' % e)
 
 
 def check_build_number(c, log, accept_file):
@@ -490,7 +546,7 @@ def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('--build-dir', required=True)
+    ap.add_argument('--build-dir')
     ap.add_argument('--source', default=SOURCE)
     ap.add_argument('--velopack', choices=('on', 'off'), default='off')
     ap.add_argument('--configure-only', action='store_true')
@@ -500,9 +556,20 @@ def main():
     ap.add_argument('--commit', type=commit_id)
     ap.add_argument('--stamp')
     ap.add_argument('--no-stamp', action='store_true')
+    ap.add_argument('--media-packs', choices=('static', 'fetch'))
+    ap.add_argument('--media-packs-only', action='store_true')
     a = ap.parse_args()
-    build = os.path.abspath(a.build_dir)
     source = os.path.abspath(a.source)
+    if a.media_packs_only:
+        if not a.media_packs:
+            ap.error('--media-packs-only needs --media-packs static|fetch')
+        c = Checks()
+        check_media_packs(c, source, a.media_packs)
+        print('MEDIA-PACKS-CHECK: %s' % ('OK' if c.ok else 'NG (the packs are not what the viewer names)'))
+        return 0 if c.ok else 2
+    if not a.build_dir:
+        ap.error('--build-dir is required (except with --media-packs-only)')
+    build = os.path.abspath(a.build_dir)
     if not os.path.isdir(build):
         print('no build folder: %s' % build)
         return 1
@@ -530,6 +597,8 @@ def check(a, build, source, stamp):
     exe = check_output(c, build)
     check_velopack(c, build, source, exe, a.velopack)
     commit = check_checkout(c, build, source, exe, a.allow_untracked, a.commit)
+    if a.media_packs:
+        check_media_packs(c, source, a.media_packs)
 
     if c.ok and exe and commit:
         if stamp:

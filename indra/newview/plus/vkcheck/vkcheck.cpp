@@ -41,19 +41,26 @@
 #include "vkcheck.h"
 #include "plus/gpudgc/gpudgc.h"
 #include "plus/ao/aoengine.h"
+#include "plus/safemode/safemode.h"
 
 #include "llappviewer.h"
 #include "lldir.h"
+#include "lldate.h"
 #include "llerrorcontrol.h"
 #include "llgl.h"
 #include "llrhi.h"
 #include "llstartup.h"
 #include "lltrans.h"
 #include "llui.h"
+#include "llvkbenchmark.h"
+#include "llvkdevice.h"
+#include "lltimer.h"
 #include "llviewercontrol.h"
 #include "llwindow.h"
 
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <sstream>
 #include <vector>
 
@@ -382,21 +389,159 @@ void plus::vkcheck::keepSameGPU(const std::string& gpu)
     }
 }
 
+// bench-skip (research/413 A): when the GPU benchmark need not run again. The saved result (PlusGPUBenchmarkGBps) is
+// used instead of a new measurement (about 0.6 s of the start) when all of these hold: it is there, it was measured
+// on this very GPU, driver and benchmark (PlusGPUBenchmarkKey), two measurements in a row agreed within BENCH_BAND
+// (PlusGPUBenchmarkConfirmed, so one low result is never kept), it is not older than 60 days (PlusGPUBenchmarkAt),
+// and this start is not one that is after trouble (see unsafe_start below). The class then is the one the last start had.
+namespace
+{
+    constexpr F32 BENCH_BAND = 0.08f;
+    constexpr U32 BENCH_STABLE_CONFIRMATIONS = 2;
+    constexpr U32 BENCH_MAX_AGE_SECONDS = 60u * 24u * 3600u;
+    constexpr U32 BENCH_CONFIRMED_CAP = 1000;
+    // A saved or measured value outside this is not a GB/s figure of any GPU (inf, nan, a corrupted settings file).
+    constexpr F32 BENCH_MAX_GBPS = 100000.f;
+
+    enum class BenchReason
+    {
+        ReuseOff,
+        NoneSaved,
+        KeyChanged,
+        Confirming,
+        Expired,
+        StartAfterTrouble,
+        Reuse           // not measured: the saved result is used
+    };
+
+    const char* benchmark_reason_text(BenchReason reason)
+    {
+        switch (reason)
+        {
+        case BenchReason::ReuseOff:          return "reuse off";
+        case BenchReason::NoneSaved:         return "none saved";
+        case BenchReason::KeyChanged:        return "key changed";
+        case BenchReason::Confirming:        return "confirming";
+        case BenchReason::Expired:           return "older than 60 days";
+        case BenchReason::StartAfterTrouble: return "start after trouble";
+        case BenchReason::Reuse:             break;
+        }
+        return "reuse";
+    }
+
+    bool benchmark_value_ok(F32 gbps)
+    {
+        return std::isfinite(gbps) && gbps > 0.f && gbps <= BENCH_MAX_GBPS;
+    }
+
+    // What a saved result is only good for: the benchmark's version, the GPU (the name as sameGPU compares it,
+    // the ids) and the driver (the same things the pipeline cache of llvkdevice.cpp is kept for). Empty when the
+    // device is not ready (then nothing is kept under a key).
+    std::string benchmark_key(const std::string& gpu)
+    {
+        LLVKDevice& device = LLVKDevice::instance();
+        if (!device.isReady())
+        {
+            return std::string();
+        }
+        const VkPhysicalDeviceProperties& props = device.getProperties();
+        std::ostringstream key;
+        key << std::hex << "v" << LLVKBenchmark::BENCH_VERSION << "|" << gpu_key(gpu) << "|" << props.vendorID << "|" << props.deviceID
+            << "|" << props.driverVersion << "|" << props.apiVersion << "|";
+        for (U32 i = 0; i < VK_UUID_SIZE; ++i)
+        {
+            key << std::setw(2) << std::setfill('0') << (U32)props.pipelineCacheUUID[i];
+        }
+        return key.str();
+    }
+
+    // Why this start measures, or BenchReason::Reuse to use the saved result.
+    // (Reuse on; the caller has dealt with "reuse off".)
+    BenchReason benchmark_measure_reason(bool unsafe_start, const std::string& key, const std::string& saved_key,
+                                         F32 saved, U32 confirmed, U32 saved_at, U32 now)
+    {
+        if (!benchmark_value_ok(saved) || saved_key.empty())
+        {
+            return BenchReason::NoneSaved;
+        }
+        if (key.empty() || key != saved_key)
+        {
+            return BenchReason::KeyChanged;
+        }
+        if (confirmed < BENCH_STABLE_CONFIRMATIONS)
+        {
+            return BenchReason::Confirming;
+        }
+        if (saved_at > now || now - saved_at > BENCH_MAX_AGE_SECONDS)
+        {
+            return BenchReason::Expired;
+        }
+        if (unsafe_start)
+        {
+            return BenchReason::StartAfterTrouble;
+        }
+        return BenchReason::Reuse;
+    }
+
+    // The raw Vulkan result as GL's gpu_benchmark would measure it (research/117 9.7, in gpuBenchmark).
+    F32 benchmark_scaled(F32 raw, const char*& scale_setting, F32& scale)
+    {
+        scale_setting = gGLManager.mIsNVIDIA ? "PlusGPUBenchmarkVulkanScaleNVIDIA" : "PlusGPUBenchmarkVulkanScaleOther";
+        scale = gSavedSettings.getF32(scale_setting);
+        return scale > 0.f ? raw * scale : raw;
+    }
+}
+
 bool plus::vkcheck::gpuBenchmark(float& gbps)
 {
     if (!LLRHI::sGPUBenchmark)
     {
         return false;
     }
+
+    const std::string gpu = gGLManager.getRawGLString();
+    const bool reuse = gSavedSettings.getBOOL("PlusGPUBenchmarkReuse");
+    const bool safe_start = plus::safemode::active();
+    const std::string key = benchmark_key(gpu);
+    const std::string saved_key = gSavedSettings.getString("PlusGPUBenchmarkKey");
+    const F32 saved = gSavedSettings.getF32("PlusGPUBenchmarkGBps");
+    const U32 confirmed = gSavedSettings.getU32("PlusGPUBenchmarkConfirmed");
+    const U32 saved_at = gSavedSettings.getU32("PlusGPUBenchmarkAt");
+    const U32 now = (U32)llclamp((F64)LLTimer::getWallSeconds(), 0.0, (F64)U32_MAX);
+    // After trouble: the last start did not get through setting the graphics up (RenderInitError), the hardware
+    // is to be probed (ProbeHardwareOnStartup), or this is a safe start.
+    const bool render_init_error = gSavedSettings.getBOOL("RenderInitError");
+    const bool probe_hardware = gSavedSettings.getBOOL("ProbeHardwareOnStartup");
+    const bool unsafe_start = safe_start || render_init_error || probe_hardware;
+    const BenchReason reason = !reuse ? BenchReason::ReuseOff
+                                      : benchmark_measure_reason(unsafe_start, key, saved_key, saved, confirmed, saved_at, now);
+    if (reason == BenchReason::Reuse)
+    {
+        const char* scale_setting = nullptr;
+        F32 scale = 0.f;
+        gbps = benchmark_scaled(saved, scale_setting, scale);
+        LL_INFOS("RenderInit") << "GPU benchmark skipped: same GPU and driver as at "
+                               << LLDate((F64)saved_at).toHTTPDateString("%Y-%m-%d") << ", kept " << saved << " GB/sec, x " << scale
+                               << " (" << scale_setting << ") = " << gbps << " GB/sec as GL would measure it (research/413)" << LL_ENDL;
+        return true;
+    }
+    std::string why = benchmark_reason_text(reason);
+    if (reason == BenchReason::StartAfterTrouble)
+    {
+        why += safe_start ? " (safe mode)" : render_init_error ? " (RenderInitError)" : " (ProbeHardwareOnStartup)";
+    }
+    LL_INFOS("RenderInit") << "GPU benchmark measuring: " << why << " (research/413)" << LL_ENDL;
+
     const F32 measured = LLRHI::sGPUBenchmark();
-    gbps = measured;
-    if (measured <= 0.f)
+    const bool measured_ok = benchmark_value_ok(measured);
+    gbps = measured_ok ? measured : -1.f;
+    if (!measured_ok)
     {
         LL_WARNS("RenderInit") << "GPU benchmark on Vulkan failed (research/117)" << LL_ENDL;
-        return true;    // as gpu_benchmark's failures: class 0
+        return true;    // as gpu_benchmark's failures: class 0; nothing is saved (what was saved stays as it was)
     }
 
-    // research/117 9.6: the same GPU measured again within BAND of what it
+    // research/117 9.6: the same GPU measured again within BENCH_BAND of what it
     // measured before keeps the higher of the two, so a result that wobbles
     // across a class line (the RTX 2080 measures 190-193 here, the line is
     // 192) does not change the class, its feature masks and the recommended
@@ -406,17 +551,40 @@ bool plus::vkcheck::gpuBenchmark(float& gbps)
     // replaces it. PlusGPUBenchmarkGBps holds the raw Vulkan result (before
     // the scale below), so the scale is applied once, after this, and a
     // change of the scale never compounds with what was saved.
-    constexpr F32 BAND = 0.08f;
-    const std::string gpu = gGLManager.getRawGLString();
     const std::string saved_gpu = gSavedSettings.getString("PlusGPUBenchmarkGPU");
-    const F32 saved = gSavedSettings.getF32("PlusGPUBenchmarkGBps");
-    F32 raw = measured;
-    if (saved > 0.f && !saved_gpu.empty() && sameGPU(saved_gpu, gpu) && fabsf(measured - saved) <= saved * BAND)
+    const bool in_band = benchmark_value_ok(saved) && !saved_gpu.empty() && sameGPU(saved_gpu, gpu) && fabsf(measured - saved) <= saved * BENCH_BAND;
+    const F32 raw = in_band ? llmax(saved, measured) : measured;
+
+    // bench-skip: with reuse on, a start that is not a safe one keeps what it measured with its key and date, and
+    // counts the measurements that agreed (one outside the band, or under another key, starts again at 1; a
+    // re-measure only because the result is old keeps the count). A safe start keeps nothing: it measured with its
+    // own switches. With reuse off the two older settings are written, as before, and the count is reset to 0 (the value may not be the one the key was kept for).
+    if (!(reuse && safe_start))
     {
-        raw = llmax(saved, measured);
+        gSavedSettings.setString("PlusGPUBenchmarkGPU", gpu);
+        gSavedSettings.setF32("PlusGPUBenchmarkGBps", raw);
+        if (!reuse)
+        {
+            // This value may be outside the band of the one the key and the count were kept for: they no longer
+            // describe it, so turning reuse on again must confirm it twice before it is used.
+            gSavedSettings.setU32("PlusGPUBenchmarkConfirmed", 0);
+        }
+        else
+        {
+            U32 count = 0;      // no key (the device is not ready): nothing to agree on
+            if (!key.empty())
+            {
+                count = 1;
+                if (key == saved_key && in_band)
+                {
+                    count = reason == BenchReason::Expired ? llmax(confirmed, 1u) : llmin(confirmed, BENCH_CONFIRMED_CAP - 1) + 1;
+                }
+            }
+            gSavedSettings.setString("PlusGPUBenchmarkKey", key);
+            gSavedSettings.setU32("PlusGPUBenchmarkAt", now);
+            gSavedSettings.setU32("PlusGPUBenchmarkConfirmed", count);
+        }
     }
-    gSavedSettings.setString("PlusGPUBenchmarkGPU", gpu);
-    gSavedSettings.setF32("PlusGPUBenchmarkGBps", raw);
 
     // research/117 9.7: LLFeatureManager's class lines (RenderClass1MemoryBandwidth
     // 48 x 1, 2, 4, 8) were set for GL's gpu_benchmark. The same draws timed
@@ -427,9 +595,9 @@ bool plus::vkcheck::gpuBenchmark(float& gbps)
     // (PlusGPUBenchmarkVulkanScaleNVIDIA) and stays a GL-equivalent value.
     // AMD and Intel are not measured yet: no scale (PlusGPUBenchmarkVulkanScaleOther
     // 1) rather than a guess that could lift a GPU a class above what GL gave.
-    const char* scale_setting = gGLManager.mIsNVIDIA ? "PlusGPUBenchmarkVulkanScaleNVIDIA" : "PlusGPUBenchmarkVulkanScaleOther";
-    const F32 scale = gSavedSettings.getF32(scale_setting);
-    gbps = scale > 0.f ? raw * scale : raw;
+    const char* scale_setting = nullptr;
+    F32 scale = 0.f;
+    gbps = benchmark_scaled(raw, scale_setting, scale);
     LL_INFOS("RenderInit") << "GPU benchmark on Vulkan (research/117): measured " << measured << " GB/sec, kept from before "
                            << (saved > 0.f ? llformat("%.3f", saved) : std::string("none")) << " -> " << raw << ", x " << scale
                            << " (" << scale_setting << ") = " << gbps << " GB/sec as GL would measure it" << LL_ENDL;

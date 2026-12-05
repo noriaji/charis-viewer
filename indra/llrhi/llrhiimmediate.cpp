@@ -26,7 +26,8 @@
 
 #include "llrhiimmediate.h"
 
-// Off unless set and not starting with '0'.
-bool LLRHI::sImmediateRing = !LLRHI::envUnset("LLRHI_IMMEDIATE_RING") && LLRHI::envFirstChar("LLRHI_IMMEDIATE_RING") != '0';
+// On unless set to 0 (research/398: on by default; =0 is the old VB cache path), as every default-on switch (envDefaultOn).
+bool LLRHI::sImmediateRing = LLRHI::envDefaultOn("LLRHI_IMMEDIATE_RING");
+std::atomic<bool> LLRHI::sImmediateSuspended{ false };
 bool (*LLRHI::sImmediateDraw)(const ImmediateDraw&) = nullptr;
 std::atomic<U32> LLRHI::sVBCacheMisses{ 0 };

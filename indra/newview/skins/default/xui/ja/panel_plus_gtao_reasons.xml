@@ -10,5 +10,7 @@
 	<panel.string name="reason_ssao_unsupported">この GPU では環境遮蔽（SSAO）が使えないため、使えません。</panel.string>
 	<panel.string name="reason_hdr_off">HDR がオフです。オンにすると使えます。</panel.string>
 	<panel.string name="reason_probes_off">反射プローブがオフです（画質の段が低い時など）。オンにすると使えます。</panel.string>
+	<panel.string name="reason_point_shadow_detail">点光源の影には、影の設定「太陽／月＋プロジェクタ」（「全般」ページ）が必要です。その設定にすると使えます。</panel.string>
+	<panel.string name="reason_point_shadow_programs">点光源の影のシェーダーを作れなかったため、使えません。</panel.string>
 	<panel.string name="reason_probes_unsupported">この GPU では反射プローブが使えないため、使えません。</panel.string>
 </panel>

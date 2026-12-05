@@ -29,7 +29,8 @@
 //
 // A drag is a title bar pressed, moved and let go (LLDragHandle). The hooks (lldraghandle.cpp, llfloater.cpp):
 //   gPlusDragBegin   the title bar is pressed: the windows touching the dragged one (and the ones touching those, at
-//                    most MAX_GROUP) are found, once; nothing is recorded beyond the drag
+//                    most MAX_GROUP) are found, once; nothing is recorded beyond the drag but the number of
+//                    presses (pressSerial(), for plus/detach)
 //   gPlusDragSnap    a step of the drag: where the group snaps (every member's edges against the screen's edges and the
 //                    windows outside the group), instead of the official snap of the one window
 //   gPlusDragMoved   after the dragged window was moved: the others go the same way; when the screen pushed a
@@ -193,6 +194,7 @@ namespace plus::floatersnap
         struct State
         {
             LLHandle<LLView>                 handle;        // the title bar that holds the group's drag
+            U32                              presses = 0;   // presses of title bars so far (pressSerial()); kept when a group ends
             std::vector<LLHandle<LLFloater>> members;       // [0] is the dragged window; at most MAX_GROUP
             const LLView*                    member_ptrs[MAX_GROUP] = {};   // the same, to compare only (canSnap runs for every edge of every
             size_t                           member_count = 0;              // window, in every step: no handle lookups there); never read through
@@ -554,6 +556,7 @@ namespace plus::floatersnap
         void beginDrag(LLDragHandle* handle, MASK mask)
         {
             State& s = state();
+            ++s.presses;    // every press, also one that makes no group
             if (s.busy > 0)
             {
                 return;     // a press inside a step of a drag (a listener's doing): the group goes on
@@ -1122,6 +1125,11 @@ namespace plus::floatersnap
     {
         const State& s = state();
         return captor && s.active && alive(s) && static_cast<const LLMouseHandler*>(s.handle.get()) == captor;
+    }
+
+    U32 pressSerial()
+    {
+        return state().presses;
     }
 
     // For a feature whose view belongs to a window and must follow or close when it is dragged (the popups that go out of a

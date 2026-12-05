@@ -19,5 +19,7 @@
     <panel.string name="reason_ssao_unsupported">Not available: this graphics card cannot use Screen Space Ambient Occlusion (SSAO).</panel.string>
     <panel.string name="reason_hdr_off">HDR is off. Turn it on to use this.</panel.string>
     <panel.string name="reason_probes_off">Reflection probes are off (as at a low graphics quality). Turn them on to use this.</panel.string>
+    <panel.string name="reason_point_shadow_detail">Point light shadows need the shadow setting "Sun/Moon + Projectors" (General page). Turn it on to use this.</panel.string>
+    <panel.string name="reason_point_shadow_programs">Not available: the point light shadow shaders could not be built.</panel.string>
     <panel.string name="reason_probes_unsupported">Not available: this graphics card cannot use reflection probes.</panel.string>
 </panel>
